@@ -2094,6 +2094,7 @@ function AdminRekapPanel({
 
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [showAllTeachersHarian, setShowAllTeachersHarian] = useState(false);
+  const [tidakAbsenModalRow, setTidakAbsenModalRow] = useState(null);
 
   const handleSyncCloud = async () => {
     setIsSyncingCloud(true);
@@ -2902,10 +2903,10 @@ function AdminRekapPanel({
             <p className="text-xs text-black mt-1">Hari: <strong>{hariDisplay}</strong>, Tanggal: <strong>{filterDate}</strong> • Sesi: <strong>{sesiTerpilih.nama}</strong> ({sesiTerpilih.jamMasuk} - {sesiTerpilih.jamPulang})</p>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100vh-270px)] min-h-[340px] scrollbar-thin print:max-h-none print:overflow-visible">
             <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest print:border-b-2 print:border-black print:text-black">
+              <thead className="sticky top-0 z-20 shadow-xs">
+                <tr className="bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest print:border-b-2 print:border-black print:text-black">
                   <th className="p-3 text-center w-12 print:border print:border-black">No</th>
                   <th className="p-3 pl-4 text-left print:border print:border-black">Nama Guru / Staff</th>
                   <th className="p-3 text-center print:border print:border-black">Jam Masuk</th>
@@ -3001,9 +3002,9 @@ function AdminRekapPanel({
               <p className="text-sm font-bold">Rekap Presensi Guru &amp; Staff — {MONTH_NAMES[filterMonth - 1]} {filterYear}</p>
             </div>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100vh-270px)] min-h-[340px] scrollbar-thin print:max-h-none print:overflow-visible">
             <table className="w-full text-sm">
-              <thead>
+              <thead className="sticky top-0 z-20 shadow-xs">
                 <tr className="bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest print:border-black">
                   <th className="p-3 text-center w-12 print:border print:border-black">No</th>
                   <th className="p-3 pl-4 text-left print:border print:border-black">Nama Guru / Staff</th>
@@ -3012,7 +3013,7 @@ function AdminRekapPanel({
                   <th className="p-2 text-center text-blue-600 print:border print:border-black">Sakit</th>
                   <th className="p-2 text-center text-violet-600 print:border print:border-black">Izin</th>
                   <th className="p-2 text-center text-rose-600 print:border print:border-black">Alpa</th>
-                  <th className="p-2 text-center text-orange-600 dark:text-orange-400 print:border print:border-black" title="Jumlah hari aktif terjadwal yang tidak mengisi absen (absen kosong)">Tidak Absen</th>
+                  <th className="p-2 text-center text-orange-600 dark:text-orange-400 print:border print:border-black" title="Klik angka untuk melihat rekap tanggal tidak mengisi absen">Tidak Absen</th>
                   <th className="p-2 text-center print:border print:border-black text-sky-700 dark:text-sky-400">Rata² Masuk (Pagi)</th>
                   <th className="p-2 text-center print:border print:border-black text-amber-700 dark:text-amber-400">Rata² Masuk (Sore)</th>
                   <th className="p-2 text-center pr-6 print:border print:border-black">Persentase</th>
@@ -3041,17 +3042,18 @@ function AdminRekapPanel({
                       <td className="p-3 text-center font-black text-blue-600 print:border print:border-black">{r.sakit}</td>
                       <td className="p-3 text-center font-black text-violet-600 print:border print:border-black">{r.izin}</td>
                       <td className="p-3 text-center font-black text-rose-600 print:border print:border-black">{r.alpa}</td>
-                      <td
-                        className="p-3 text-center font-black text-orange-600 dark:text-orange-400 print:border print:border-black"
-                        title={r.tidakAbsen > 0 ? `Tidak mengisi absen pada: ${r.tidakAbsenDates.join(', ')}` : 'Tidak ada jadwal aktif yang terlewat'}
-                      >
-                        {r.tidakAbsen > 0 ? (
-                          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-orange-100/80 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 text-xs font-black print:bg-transparent print:text-black print:p-0">
-                            {r.tidakAbsen}x
-                          </span>
-                        ) : (
-                          <span className="text-slate-300 dark:text-slate-600 font-bold print:text-black">0</span>
-                        )}
+                      <td className="p-3 text-center font-black text-orange-600 dark:text-orange-400 print:border print:border-black">
+                        <button
+                          type="button"
+                          onClick={() => setTidakAbsenModalRow(r)}
+                          className={`inline-flex items-center justify-center rounded-lg text-xs font-black transition-all cursor-pointer print:bg-transparent print:border-0 print:text-black print:p-0 ${r.tidakAbsen > 0
+                            ? 'px-2.5 py-0.5 bg-orange-100/90 hover:bg-orange-200 dark:bg-orange-900/30 dark:hover:bg-orange-900/50 text-orange-700 dark:text-orange-300 border border-orange-300/70 dark:border-orange-700/60 hover:scale-105 shadow-2xs'
+                            : 'px-2 py-0.5 text-slate-300 dark:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-500'
+                            }`}
+                          title={r.tidakAbsen > 0 ? `Klik untuk melihat rekap ${r.tidakAbsen} tanggal tidak absen` : 'Klik untuk melihat detail rekap kehadiran'}
+                        >
+                          {r.tidakAbsen > 0 ? `${r.tidakAbsen}x` : '0'}
+                        </button>
                       </td>
                       <td className="p-3 text-center font-mono font-bold print:border print:border-black text-sky-700 dark:text-sky-400">{r.avgMasukPagi}</td>
                       <td className="p-3 text-center font-mono font-bold print:border print:border-black text-amber-700 dark:text-amber-400">{r.avgMasukSore}</td>
@@ -3135,9 +3137,9 @@ function AdminRekapPanel({
 
             <div className="mt-6">
               <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider mb-3">Log Presensi Harian — {MONTH_NAMES[filterMonth - 1]} {filterYear}</h3>
-              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
+              <div className="overflow-auto max-h-[calc(100vh-300px)] min-h-[260px] rounded-2xl border border-slate-200 dark:border-slate-700 scrollbar-thin print:max-h-none print:overflow-visible">
                 <table className="w-full text-sm">
-                  <thead>
+                  <thead className="sticky top-0 z-20 shadow-xs">
                     <tr className="bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-200 dark:border-slate-700">
                       <th className="p-3 text-center w-12">No</th>
                       <th className="p-3 text-left pl-3">Tanggal</th>
@@ -3255,6 +3257,137 @@ function AdminRekapPanel({
             <button type="button" onClick={handleSaveEdit} className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-black py-3 rounded-xl shadow-md transition-colors">
               <Save size={16} /> Simpan
             </button>
+          </div>
+        )}
+      </Modal>
+
+      {/* MODAL REKAP TANGGAL TIDAK ABSEN (ABSEN KOSONG) */}
+      <Modal
+        isOpen={!!tidakAbsenModalRow}
+        onClose={() => setTidakAbsenModalRow(null)}
+        title={`Rekap Tidak Absen — ${tidakAbsenModalRow?.name || ''}`}
+        maxWidth="max-w-xl"
+      >
+        {tidakAbsenModalRow && (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="font-black text-sm text-slate-800 dark:text-white">{tidakAbsenModalRow.name}</p>
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  {tidakAbsenModalRow.position || 'Guru'} • NIP: {tidakAbsenModalRow.nip || '-'}
+                </p>
+              </div>
+              <div className="text-left sm:text-right">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[11px] font-black">
+                  <CalendarDays size={12} /> {MONTH_NAMES[filterMonth - 1]} {filterYear} • {sesiTerpilih?.nama || 'Pagi'}
+                </span>
+                <p className="text-[10px] font-bold text-slate-400 mt-1">
+                  Jam Aktif: {sesiTerpilih?.jamMasuk || '--:--'} - {sesiTerpilih?.jamPulang || '--:--'} WIB
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="p-2.5 rounded-xl bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-orange-700 dark:text-orange-400 block">Tidak Absen</span>
+                <span className="text-lg font-black text-orange-600 dark:text-orange-300">{tidakAbsenModalRow.tidakAbsen}x</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">Hadir</span>
+                <span className="text-lg font-black text-emerald-600 dark:text-emerald-300">{tidakAbsenModalRow.hadir}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 block">Telat</span>
+                <span className="text-lg font-black text-amber-600 dark:text-amber-300">{tidakAbsenModalRow.terlambat}x</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-400 block">Sakit/Izin/Alpa</span>
+                <span className="text-lg font-black text-slate-700 dark:text-slate-200">
+                  {tidakAbsenModalRow.sakit + tidakAbsenModalRow.izin + tidakAbsenModalRow.alpa}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <AlertCircle size={14} className="text-orange-500" />
+                  Daftar Tanggal Tidak Mengisi Absen ({tidakAbsenModalRow.tidakAbsenDates?.length || 0})
+                </h4>
+              </div>
+
+              {(!tidakAbsenModalRow.tidakAbsenDates || tidakAbsenModalRow.tidakAbsenDates.length === 0) ? (
+                <div className="p-6 rounded-2xl bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-center">
+                  <CheckCircle2 size={32} className="mx-auto text-emerald-500 mb-2" />
+                  <p className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
+                    Tidak ada absen kosong pada bulan ini
+                  </p>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">
+                    Seluruh jadwal aktif sesi {sesiTerpilih?.nama || ''} di bulan {MONTH_NAMES[filterMonth - 1]} {filterYear} telah memiliki catatan presensi.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[38vh] overflow-y-auto scrollbar-thin pr-1">
+                  {tidakAbsenModalRow.tidakAbsenDates.map((dateStr, idx) => {
+                    const [y, m, d] = String(dateStr).split('-').map(Number);
+                    const labelTgl = (y && m && d)
+                      ? formatTanggalPanjang(new Date(y, m - 1, d, 12, 0, 0))
+                      : dateStr;
+                    return (
+                      <div
+                        key={dateStr}
+                        className="p-3 rounded-xl bg-white dark:bg-slate-900/80 border border-orange-200/80 dark:border-orange-800/40 flex items-center justify-between gap-3 hover:border-orange-400 transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-7 h-7 rounded-lg bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 font-black text-xs flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-bold text-xs sm:text-sm text-slate-800 dark:text-white truncate">{labelTgl}</p>
+                            <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400">
+                              Absen Kosong • Sesi {sesiTerpilih?.nama || ''} ({sesiTerpilih?.jamMasuk || '--:--'} - {sesiTerpilih?.jamPulang || '--:--'})
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterDate(dateStr);
+                            setViewMode('harian');
+                            setTidakAbsenModalRow(null);
+                          }}
+                          className="shrink-0 px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/30 dark:hover:bg-teal-900/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[11px] font-black transition-colors cursor-pointer"
+                          title="Buka presensi harian pada tanggal ini untuk mengecek atau memperbarui status"
+                        >
+                          Cek Harian
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTeacherId(tidakAbsenModalRow.id);
+                  setViewMode('detail_guru');
+                  setTidakAbsenModalRow(null);
+                }}
+                className="flex-1 flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-black py-2.5 px-4 rounded-xl text-xs sm:text-sm shadow-sm transition-colors cursor-pointer"
+              >
+                <Calendar size={15} /> Lihat Detail Log Bulanan Guru
+              </button>
+              <button
+                type="button"
+                onClick={() => setTidakAbsenModalRow(null)}
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         )}
       </Modal>

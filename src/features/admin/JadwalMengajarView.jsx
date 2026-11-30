@@ -1619,12 +1619,12 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                      })}
                      </div>
 
-                     <div className="hidden md:block overflow-x-auto overflow-y-auto flex-1 p-2 pb-4 touch-pan-x touch-pan-y scroll-smooth">
+                     <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[380px] flex-1 p-2 pb-4 touch-pan-x touch-pan-y scroll-smooth scrollbar-thin print:max-h-none print:overflow-visible">
                         <table className="w-full text-left text-sm whitespace-nowrap min-w-max border-collapse border border-slate-200 dark:border-slate-700">
-                           <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 sticky top-0 z-10 shadow-sm border-b border-slate-300 dark:border-slate-600">
+                           <thead className="bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 sticky top-0 z-20 shadow-sm border-b border-slate-300 dark:border-slate-600">
                               <tr>
-                                 <th className="p-3 font-bold border-r border-slate-200 dark:border-slate-700 sticky left-0 bg-slate-100 dark:bg-slate-900/90 z-20 w-12 text-center">No</th>
-                                 <th className="p-3 font-bold border-r border-slate-200 dark:border-slate-700 sticky left-12 bg-slate-100 dark:bg-slate-900/90 z-20">Nama Guru</th>
+                                 <th className="p-3 font-bold border-r border-slate-200 dark:border-slate-700 sticky left-0 bg-slate-100 dark:bg-slate-900 z-30 w-12 text-center">No</th>
+                                 <th className="p-3 font-bold border-r border-slate-200 dark:border-slate-700 sticky left-12 bg-slate-100 dark:bg-slate-900 z-30">Nama Guru</th>
                                  <th className="p-3 font-bold text-center border-r border-slate-200 dark:border-slate-700">Senin</th>
                                  <th className="p-3 font-bold text-center border-r border-slate-200 dark:border-slate-700">Selasa</th>
                                  <th className="p-3 font-bold text-center border-r border-slate-200 dark:border-slate-700">Rabu</th>
@@ -1676,7 +1676,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
                {/* DIPERBARUI: Struktur Form Insidental dan Tabel Riwayat */}
                {!readOnly && activeTab === 'insidental' && (
-                  <div className="flex flex-col lg:flex-row h-full overflow-y-auto relative hide-scrollbar">
+                  <div className="flex flex-col lg:flex-row h-full md:max-h-[calc(100vh-250px)] overflow-y-auto scrollbar-thin relative">
                      {/* FORM KIRI */}
                      <div className="w-full lg:w-1/3 bg-indigo-50/50 dark:bg-indigo-900/10 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-700 p-5 shrink-0 flex flex-col">
                         <h3 className="font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
@@ -1722,7 +1722,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                               <input type="text" placeholder="Cari Guru..." value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-8 pr-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 outline-none dark:text-white" />
                            </div>
                         </div>
-                        <div className="flex-1 overflow-y-auto p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex-1 overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] scrollbar-thin p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                            {filtered.map(t => (
                               <label key={t.id} className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors ${selectedTeachers.includes(t.id) ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600'}`}>
                                  <input type="checkbox" checked={selectedTeachers.includes(t.id)} onChange={() => toggleTeacherSelection(t.id)} className="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
@@ -1927,9 +1927,9 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                      </div>
 
                   {/* Desktop Table View */}
-                  <div className="hidden md:block overflow-x-auto overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-xs flex-1">
+                  <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[360px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-xs flex-1 scrollbar-thin print:max-h-none print:overflow-visible">
                      <table className="w-full text-left text-xs whitespace-nowrap min-w-max">
-                        <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-xs">
+                        <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 shadow-xs">
                            <tr>
                               <th className="p-3 font-bold text-center w-10">No</th>
                               <th className="p-3 font-bold">Nama Guru &amp; NIPY</th>
@@ -2182,9 +2182,9 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                       </div>
 
                       {/* Desktop Table (>= md) */}
-                      <div className="hidden md:block overflow-x-auto overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-sm flex-1">
+                      <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[340px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-sm flex-1 scrollbar-thin print:max-h-none print:overflow-visible">
                           <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-                             <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-sm">
+                             <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 shadow-sm">
                                 <tr>
                                   <th className="p-3 font-bold text-center w-12">No</th>
                                   <th className="p-3 font-bold text-center w-24">Tanggal</th>

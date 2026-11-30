@@ -425,7 +425,7 @@ export default function GajiView({ teachers, setTeachers, externalSelectedId, se
           </div>
 
           {/* Menu Vertikal Desktop */}
-          <div className="hidden md:flex flex-col overflow-y-auto hide-scrollbar">
+          <div className="hidden md:flex flex-col overflow-y-auto max-h-[calc(100vh-260px)] scrollbar-thin">
             {tabMenus.map(tab => (
               <button
                 key={tab.id}
@@ -478,7 +478,7 @@ export default function GajiView({ teachers, setTeachers, externalSelectedId, se
           </div>
 
           {/* List Pegawai */}
-          <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+          <div className="flex-1 overflow-y-auto md:max-h-[calc(100vh-270px)] md:min-h-[380px] scrollbar-thin p-4 md:p-6 space-y-4">
             <div className="bg-emerald-50/50 dark:bg-emerald-900/10 border-l-4 border-emerald-500 p-3 rounded-r-lg mb-6 sticky top-0 z-10 backdrop-blur-md">
               <p className="text-sm font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider">{readOnly ? 'MODE PANTAU (READ-ONLY):' : 'INPUT MODE:'} {tabMenus.find(m => m.id === activeTabGaji)?.label.toUpperCase()}</p>
               <p className="text-[11px] text-emerald-600 dark:text-emerald-500 mt-0.5">{readOnly ? 'Akses Yayasan hanya dapat melihat rincian komponen gaji tanpa melakukan perubahan.' : 'Perubahan yang Anda ketik akan otomatis tersimpan.'}</p>
