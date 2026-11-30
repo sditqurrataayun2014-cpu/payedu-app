@@ -4,10 +4,11 @@ import {
   Lock, Save, Settings, Building, FileText, Database,
   Info, Wallet, TrendingUp, PlusCircle, Briefcase,
   Search, Download, Smartphone, Unlock, Send, Edit,
-  Upload, ShieldCheck, Clock, UserCheck, MessageSquare, CheckCircle
+  Upload, ShieldCheck, Clock, UserCheck, MessageSquare, CheckCircle,
+  Eye, EyeOff
 } from 'lucide-react';
 import {
-  FormattedRupiahInput, formatDateId, simpleHash, safeStorageSet,
+  FormattedRupiahInput, formatDateId, simpleHash, safeStorageGet, safeStorageSet,
   generateUniqueId, isTeacherActive, sanitizeTeacherData, sortLoginLogs,
   getLogDateWib, getWibDateString, isReadOnlyUser,
   TENURE_RATES, EDU_RATES, JOB_CATEGORIES, JOB_ROLES,
@@ -79,6 +80,69 @@ Jika terdapat ketidaksesuaian data (seperti jumlah kehadiran atau masa kerja), h
   const [logCustomDate, setLogCustomDate] = useState(() => getWibDateString());
   const [isRefreshingLogs, setIsRefreshingLogs] = useState(false);
   const [isRefreshingFeedbacks, setIsRefreshingFeedbacks] = useState(false);
+
+  // Privacy Mode (Sensor Password di Akses Login Pengguna) — selaras dengan RekapGajiView
+  const [isPasswordMaskedAll, setIsPasswordMaskedAll] = useState(() => safeStorageGet('payedu_password_privacy_masked', false));
+  const [individualPwdMaskOverrides, setIndividualPwdMaskOverrides] = useState({});
+
+  const getAccountMaskKey = (acc) => String(acc?.id ?? acc?.username ?? acc?.name ?? '');
+
+  const isAccountPasswordMasked = (acc) => {
+    const key = getAccountMaskKey(acc);
+    if (individualPwdMaskOverrides[key] !== undefined) {
+      return individualPwdMaskOverrides[key];
+    }
+    return isPasswordMaskedAll;
+  };
+
+  const toggleAccountPasswordMask = (acc) => {
+    const key = getAccountMaskKey(acc);
+    setIndividualPwdMaskOverrides(prev => ({
+      ...prev,
+      [key]: !isAccountPasswordMasked(acc)
+    }));
+  };
+
+  const togglePasswordMaskAll = () => {
+    const next = !isPasswordMaskedAll;
+    setIsPasswordMaskedAll(next);
+    setIndividualPwdMaskOverrides({});
+    safeStorageSet('payedu_password_privacy_masked', next);
+  };
+
+  const renderAccountPassword = (acc) => {
+    if (acc.role !== 'Guru') {
+      return <span className="text-slate-400 font-mono">••••••••</span>;
+    }
+    const masked = isAccountPasswordMasked(acc);
+    return (
+      <div className="inline-flex items-center gap-1.5">
+        {masked ? (
+          <span
+            className="text-amber-700 dark:text-amber-300 font-mono font-bold bg-amber-50 dark:bg-amber-900/30 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800 tracking-widest select-none"
+            title="Password disensor (klik ikon mata untuk melihat)"
+          >
+            ••••••••
+          </span>
+        ) : (
+          <span className="text-blue-600 dark:text-blue-400 font-mono font-bold bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+            {acc.plainPassword}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => toggleAccountPasswordMask(acc)}
+          className={`p-1 rounded transition-colors cursor-pointer ${masked
+            ? 'text-amber-600 hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-amber-900/40'
+            : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'
+            }`}
+          title={masked ? 'Tampilkan password akun ini' : 'Sensor/sembunyikan password akun ini'}
+        >
+          {masked ? <EyeOff size={14} /> : <Eye size={14} />}
+        </button>
+      </div>
+    );
+  };
 
   const handleRefreshLoginLogs = async (silent = false) => {
     setIsRefreshingLogs(true);
@@ -1657,6 +1721,18 @@ Jika terdapat ketidaksesuaian data (seperti jumlah kehadiran atau masa kerja), h
                       className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 focus:ring-2 focus:ring-blue-400 outline-none dark:text-white shadow-sm"
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={togglePasswordMaskAll}
+                    className={`px-3 py-2 rounded-lg text-xs md:text-sm font-bold shadow-sm transition-all flex items-center gap-1.5 shrink-0 cursor-pointer border ${isPasswordMaskedAll
+                      ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 ring-2 ring-amber-300 dark:ring-amber-800'
+                      : 'bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                      }`}
+                    title={isPasswordMaskedAll ? 'Mode privasi aktif: Seluruh password guru disensor. Klik untuk membuka semua.' : 'Sensor/sembunyikan semua password untuk menjaga kerahasiaan saat ada orang lain.'}
+                  >
+                    {isPasswordMaskedAll ? <EyeOff size={15} className="animate-pulse" /> : <Eye size={15} />}
+                    <span>{isPasswordMaskedAll ? 'Sensor Aktif' : 'Sensor Password'}</span>
+                  </button>
                   <button onClick={handleExportLoginCSV} className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors flex items-center gap-1.5 shrink-0" title="Export tabel ini ke Excel (CSV)">
                     <Download size={16} /> Export
                   </button>
@@ -1734,13 +1810,7 @@ Jika terdapat ketidaksesuaian data (seperti jumlah kehadiran atau masa kerja), h
 
                     <div className="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700/50">
                       <span className="text-slate-400 font-medium">Password:</span>
-                      {acc.role === 'Guru' ? (
-                        <span className="text-blue-600 dark:text-blue-400 font-mono font-bold bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
-                          {acc.plainPassword}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 font-mono">••••••••</span>
-                      )}
+                      {renderAccountPassword(acc)}
                     </div>
 
                     <div className="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700/50">
@@ -1812,14 +1882,7 @@ Jika terdapat ketidaksesuaian data (seperti jumlah kehadiran atau masa kerja), h
                           </span>
                         </td>
                         <td className="p-4 tracking-widest text-[13px] font-mono" title="Password">
-                          {/* PENYEDERHANAAN: Tampilkan password guru secara langsung agar Admin mudah memantau */}
-                          {acc.role === 'Guru' ? (
-                            <span className="text-blue-600 dark:text-blue-400 font-bold bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded border border-blue-200 dark:border-blue-800">
-                              {acc.plainPassword}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">••••••••</span>
-                          )}
+                          {renderAccountPassword(acc)}
                         </td>
                         <td className="p-4">
                           <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${acc.role === 'Admin' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' : acc.role === 'Kepala Sekolah' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : acc.role === 'Yayasan' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' : acc.isActive === false ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'}`}>

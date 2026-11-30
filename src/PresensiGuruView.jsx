@@ -2380,6 +2380,53 @@ function AdminRekapPanel({
     const sesiPagi = sesiList.find(s => s.id === 'pagi' || (s.nama || '').toLowerCase().includes('pagi')) || sesiList[0];
     const sesiSore = sesiList.find(s => s.id === 'sore' || (s.nama || '').toLowerCase().includes('sore') || (s.nama || '').toLowerCase().includes('halaqoh'));
 
+    const todayWib = todayStr();
+    const nowMinutes = toMinutes(nowToHHMMSS().slice(0, 5));
+    const sesiStartMin = sesiTerpilih?.jamMasuk ? toMinutes(sesiTerpilih.jamMasuk) : 0;
+    const rawEndMin = sesiTerpilih?.jamPulang ? toMinutes(sesiTerpilih.jamPulang) : 23 * 60 + 59;
+    const sesiEndMin = rawEndMin > sesiStartMin ? rawEndMin : 23 * 60 + 59;
+
+    const matchSesiRecord = (r) => {
+      const rSesi = r.sesiId || sesiUtamaId;
+      return rSesi === filterSesiId ||
+        (!filterSesiId && rSesi === sesiUtamaId) ||
+        (r.sesiNama && sesiTerpilih?.nama && r.sesiNama.trim().toLowerCase() === sesiTerpilih.nama.trim().toLowerCase());
+    };
+
+    const matchTeacherRecord = (r, t) => {
+      const targetId = String(t.id ?? '').trim();
+      const targetName = (t.name || '').trim().toLowerCase();
+      const cleanTargetName = targetName ? targetName.replace(/[^a-z0-9]/g, '') : '';
+      const targetLinked = (t.linkedUsername || '').trim().toLowerCase();
+      const targetNipy = (t.nipy || t.nip || '').trim().toLowerCase();
+      const rId = String(r.teacherId || '').trim();
+      if (rId && targetId && rId === targetId) return true;
+      if (targetName && r.teacherName) {
+        const rName = String(r.teacherName).trim().toLowerCase();
+        if (rName === targetName) return true;
+        const cleanRName = rName.replace(/[^a-z0-9]/g, '');
+        if (cleanRName && cleanTargetName && cleanRName === cleanTargetName) return true;
+      }
+      if (rId && ((targetNipy && rId.toLowerCase() === targetNipy) || (targetLinked && rId.toLowerCase() === targetLinked))) return true;
+      return false;
+    };
+
+    const sessionMonthRecs = (presensiGuru || []).filter(r => r && r.date && r.date.startsWith(prefix) && matchSesiRecord(r));
+    const activeSessionDates = new Set(sessionMonthRecs.map(r => r.date));
+
+    const daysInMonth = new Date(filterYear, filterMonth, 0).getDate();
+    const candidateDates = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${prefix}-${String(day).padStart(2, '0')}`;
+      if (dateStr > todayWib) continue;
+      if (dateStr === todayWib && nowMinutes <= sesiEndMin) continue;
+      if (!activeSessionDates.has(dateStr)) continue;
+      const dObj = new Date(filterYear, filterMonth - 1, day);
+      const hariKey = getHariIni(dObj);
+      if (!hariKey) continue;
+      candidateDates.push({ dateStr, hariKey });
+    }
+
     return filteredTeachers.map(t => {
       const recs = presensiGuru.filter(r => (String(r.teacherId) === String(t.id) || (r.teacherName && t.name && r.teacherName.trim().toLowerCase() === t.name.trim().toLowerCase())) && r.date.startsWith(prefix) && (r.sesiId || sesiUtamaId) === filterSesiId);
       const hadir = recs.filter(r => r.status === 'Hadir').length;
@@ -2389,6 +2436,20 @@ function AdminRekapPanel({
       const alpa = recs.filter(r => r.status === 'Alpa').length;
       const cuti = recs.filter(r => ['Cuti', 'Dinas Luar'].includes(r.status)).length;
       const totalTercatat = recs.length;
+
+      const tidakAbsenDates = [];
+      candidateDates.forEach(({ dateStr, hariKey }) => {
+        if (!isGuruTerjadwal(settings, hariKey, filterSesiId, t.id)) return;
+        const hasRecOnDate = sessionMonthRecs.some(r =>
+          r.date === dateStr &&
+          matchTeacherRecord(r, t) &&
+          (!!r.jamMasuk || STATUS_OPTIONS.includes(r.status))
+        );
+        if (!hasRecOnDate) {
+          tidakAbsenDates.push(dateStr);
+        }
+      });
+      const tidakAbsen = tidakAbsenDates.length;
 
       // Hitung Rata-rata Masuk Sesi Terpilih
       const jamMasukRecs = recs.filter(r => r.jamMasuk);
@@ -2412,19 +2473,19 @@ function AdminRekapPanel({
       const persentase = totalTercatat > 0 ? Math.round(((hadir + terlambat) / totalTercatat) * 100) : 0;
       return {
         id: t.id, name: t.name, nip: t.nipy || t.nip || '-', position: t.position || 'Guru',
-        hadir, terlambat, sakit, izin, alpa, cuti, totalTercatat,
+        hadir, terlambat, sakit, izin, alpa, tidakAbsen, tidakAbsenDates, cuti, totalTercatat,
         avgMasuk: avgMasukMin != null ? `${String(Math.floor(avgMasukMin / 60)).padStart(2, '0')}:${String(avgMasukMin % 60).padStart(2, '0')}` : '-',
         avgMasukPagi: avgPagiMin != null ? `${String(Math.floor(avgPagiMin / 60)).padStart(2, '0')}:${String(avgPagiMin % 60).padStart(2, '0')}` : '-',
         avgMasukSore: avgSoreMin != null ? `${String(Math.floor(avgSoreMin / 60)).padStart(2, '0')}:${String(avgSoreMin % 60).padStart(2, '0')}` : '-',
         persentase,
       };
     });
-  }, [filteredTeachers, presensiGuru, filterMonth, filterYear, filterSesiId, sesiUtamaId, sesiList]);
+  }, [filteredTeachers, presensiGuru, filterMonth, filterYear, filterSesiId, sesiUtamaId, sesiList, settings, sesiTerpilih]);
 
   const handleExportRekap = () => {
     if (readOnly) return;
-    const headers = ['Nama', 'NIP / NIPY', 'Jabatan', 'Hadir', 'Jumlah Kali Terlambat', 'Sakit', 'Izin', 'Alpa', 'Cuti/Dinas Luar', 'Rata-rata Masuk (Pagi)', 'Rata-rata Masuk (Sore)', 'Persentase Hadir'];
-    const rows = rekapData.map(r => [r.name, r.nip, r.position, r.hadir, r.terlambat, r.sakit, r.izin, r.alpa, r.cuti, r.avgMasukPagi, r.avgMasukSore, `${r.persentase}%`]);
+    const headers = ['Nama', 'NIP / NIPY', 'Jabatan', 'Hadir', 'Jumlah Kali Terlambat', 'Sakit', 'Izin', 'Alpa', 'Tidak Absen (Kosong)', 'Tanggal Tidak Absen', 'Cuti/Dinas Luar', 'Rata-rata Masuk (Pagi)', 'Rata-rata Masuk (Sore)', 'Persentase Hadir'];
+    const rows = rekapData.map(r => [r.name, r.nip, r.position, r.hadir, r.terlambat, r.sakit, r.izin, r.alpa, r.tidakAbsen, r.tidakAbsenDates.join(' | ') || '-', r.cuti, r.avgMasukPagi, r.avgMasukSore, `${r.persentase}%`]);
     const csv = [headers, ...rows].map(row => row.map(formatCSVField).join(',')).join('\n');
     showCsvPreview(csv, `Rekap_Presensi_Guru_${MONTH_NAMES[filterMonth - 1]}_${filterYear}.csv`);
   };
@@ -2951,6 +3012,7 @@ function AdminRekapPanel({
                   <th className="p-2 text-center text-blue-600 print:border print:border-black">Sakit</th>
                   <th className="p-2 text-center text-violet-600 print:border print:border-black">Izin</th>
                   <th className="p-2 text-center text-rose-600 print:border print:border-black">Alpa</th>
+                  <th className="p-2 text-center text-orange-600 dark:text-orange-400 print:border print:border-black" title="Jumlah hari aktif terjadwal yang tidak mengisi absen (absen kosong)">Tidak Absen</th>
                   <th className="p-2 text-center print:border print:border-black text-sky-700 dark:text-sky-400">Rata² Masuk (Pagi)</th>
                   <th className="p-2 text-center print:border print:border-black text-amber-700 dark:text-amber-400">Rata² Masuk (Sore)</th>
                   <th className="p-2 text-center pr-6 print:border print:border-black">Persentase</th>
@@ -2958,7 +3020,7 @@ function AdminRekapPanel({
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800/40">
                 {rekapData.length === 0 ? (
-                  <tr><td colSpan={10} className="p-12 text-center text-slate-400 italic">Tidak ada data rekap.</td></tr>
+                  <tr><td colSpan={11} className="p-12 text-center text-slate-400 italic">Tidak ada data rekap.</td></tr>
                 ) : rekapData.map((r, idx) => {
                   let badgeColor = 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400';
                   if (r.persentase >= 90) badgeColor = 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400';
@@ -2979,6 +3041,18 @@ function AdminRekapPanel({
                       <td className="p-3 text-center font-black text-blue-600 print:border print:border-black">{r.sakit}</td>
                       <td className="p-3 text-center font-black text-violet-600 print:border print:border-black">{r.izin}</td>
                       <td className="p-3 text-center font-black text-rose-600 print:border print:border-black">{r.alpa}</td>
+                      <td
+                        className="p-3 text-center font-black text-orange-600 dark:text-orange-400 print:border print:border-black"
+                        title={r.tidakAbsen > 0 ? `Tidak mengisi absen pada: ${r.tidakAbsenDates.join(', ')}` : 'Tidak ada jadwal aktif yang terlewat'}
+                      >
+                        {r.tidakAbsen > 0 ? (
+                          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-orange-100/80 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 text-xs font-black print:bg-transparent print:text-black print:p-0">
+                            {r.tidakAbsen}x
+                          </span>
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-600 font-bold print:text-black">0</span>
+                        )}
+                      </td>
                       <td className="p-3 text-center font-mono font-bold print:border print:border-black text-sky-700 dark:text-sky-400">{r.avgMasukPagi}</td>
                       <td className="p-3 text-center font-mono font-bold print:border print:border-black text-amber-700 dark:text-amber-400">{r.avgMasukSore}</td>
                       <td className="p-3 text-center pr-6 print:border print:border-black">

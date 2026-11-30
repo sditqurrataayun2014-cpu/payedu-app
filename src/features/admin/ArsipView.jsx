@@ -4,11 +4,11 @@ import {
   Download, FolderOpen, Info, Search, ChevronRight,
   TrendingUp, Activity, FileSpreadsheet, Lock, Unlock,
   ShieldAlert, Scale, ArrowUpDown, CheckCircle2, AlertCircle,
-  Clock, Award
+  Clock, Award, Eye, EyeOff
 } from 'lucide-react';
 import SlipDocument from '../../components/SlipDocument';
 import {
-  formatRp, safeStorageSet, calculatePayroll,
+  formatRp, safeStorageGet, safeStorageSet, calculatePayroll,
   exportToPDF, getFormattedPeriod, isReadOnlyUser
 } from '../../utils/payrollUtils';
 import {
@@ -45,6 +45,63 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
   const [compareSearch, setCompareSearch] = useState('');
 
   const [notification, setNotification] = useState({ isOpen: false, type: '', message: '' });
+
+  // 🔒 Privacy Mode / Sensor Nominal Gaji (selaras dengan RekapGajiView)
+  const [isMaskedAll, setIsMaskedAll] = useState(() => safeStorageGet('payedu_salary_privacy_masked', false));
+  const [individualMaskOverrides, setIndividualMaskOverrides] = useState({});
+
+  const getMaskKey = (key) => String(key ?? '');
+
+  const isTeacherMasked = (teacherKey) => {
+    const k = getMaskKey(teacherKey);
+    if (individualMaskOverrides[k] !== undefined) {
+      return individualMaskOverrides[k];
+    }
+    return isMaskedAll;
+  };
+
+  const toggleTeacherMask = (teacherKey) => {
+    const k = getMaskKey(teacherKey);
+    setIndividualMaskOverrides(prev => ({
+      ...prev,
+      [k]: !isTeacherMasked(k)
+    }));
+  };
+
+  const toggleMaskAll = () => {
+    const next = !isMaskedAll;
+    setIsMaskedAll(next);
+    setIndividualMaskOverrides({});
+    safeStorageSet('payedu_salary_privacy_masked', next);
+  };
+
+  const renderNominal = (amount, teacherKey, customClass = '', prefix = '') => {
+    if (isTeacherMasked(teacherKey)) {
+      return (
+        <span
+          className={`font-mono tracking-widest text-amber-600/80 dark:text-amber-400/80 select-none ${customClass}`}
+          title="Nominal disensor (Mode Privasi)"
+        >
+          Rp •••••••
+        </span>
+      );
+    }
+    return <span className={customClass}>{prefix}{formatRp(amount)}</span>;
+  };
+
+  const renderTotalNominal = (amount, customClass = '', prefix = '') => {
+    if (isMaskedAll) {
+      return (
+        <span
+          className={`font-mono tracking-widest text-amber-600/80 dark:text-amber-400/80 select-none ${customClass}`}
+          title="Total nominal disensor (Mode Privasi Aktif)"
+        >
+          Rp •••••••••
+        </span>
+      );
+    }
+    return <span className={customClass}>{prefix}{formatRp(amount)}</span>;
+  };
 
   const triggerNotification = (type, message) => {
     setNotification({ isOpen: true, type, message });
@@ -643,32 +700,47 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
         <FolderOpen size={100} className="absolute -right-6 -top-6 text-white/10 transform rotate-12 pointer-events-none hidden sm:block" />
       </div>
 
-      {/* 🪄 TAB SUB-NAVIGASI: ARSIP TAHUNAN vs KOMPARASI DUA PERIODE */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-2">
-        <button
-          onClick={() => { setActiveTab('arsip_tahunan'); setSelectedArchive(null); }}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs ${activeTab === 'arsip_tahunan'
-              ? 'bg-teal-600 text-white shadow-teal-500/20 shadow-md'
-              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
-            }`}
-        >
-          <FolderOpen size={15} />
-          <span>Buku Arsip Penggajian</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'arsip_tahunan' ? 'bg-white/20 text-white' : 'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-300'
-            }`}>
-            {cleanArchivesList.length}
-          </span>
-        </button>
+      {/* 🪄 TAB SUB-NAVIGASI: ARSIP TAHUNAN vs KOMPARASI DUA PERIODE + SENSOR NOMINAL */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => { setActiveTab('arsip_tahunan'); setSelectedArchive(null); }}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs ${activeTab === 'arsip_tahunan'
+                ? 'bg-teal-600 text-white shadow-teal-500/20 shadow-md'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+              }`}
+          >
+            <FolderOpen size={15} />
+            <span>Buku Arsip Penggajian</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'arsip_tahunan' ? 'bg-white/20 text-white' : 'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-300'
+              }`}>
+              {cleanArchivesList.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => { setActiveTab('komparasi'); setSelectedArchive(null); }}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs ${activeTab === 'komparasi'
+                ? 'bg-blue-600 text-white shadow-blue-500/20 shadow-md'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+              }`}
+          >
+            <Scale size={15} />
+            <span>Komparasi Dua Periode (Audit)</span>
+          </button>
+        </div>
 
         <button
-          onClick={() => { setActiveTab('komparasi'); setSelectedArchive(null); }}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs ${activeTab === 'komparasi'
-              ? 'bg-blue-600 text-white shadow-blue-500/20 shadow-md'
-              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+          type="button"
+          onClick={toggleMaskAll}
+          className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer border ${isMaskedAll
+              ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 shadow-md ring-2 ring-amber-300 dark:ring-amber-800'
+              : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/60 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
             }`}
+          title={isMaskedAll ? 'Mode privasi aktif: Seluruh nominal gaji disensor. Klik untuk membuka semua.' : 'Sembunyikan/sensor semua angka nominal gaji untuk menjaga kerahasiaan saat ada orang lain.'}
         >
-          <Scale size={15} />
-          <span>Komparasi Dua Periode (Audit)</span>
+          {isMaskedAll ? <EyeOff size={15} className="animate-pulse" /> : <Eye size={15} />}
+          <span>{isMaskedAll ? 'Sensor Privasi Aktif (Klik Buka Semua)' : 'Sensor Angka Gaji (Mode Privasi)'}</span>
         </button>
       </div>
 
@@ -737,7 +809,7 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
             <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Beban THP ({comparePeriodA})</span>
               <span className="text-sm sm:text-lg font-black text-slate-800 dark:text-white mt-0.5 block">
-                {formatRp(comparisonData.summary.totalBebanA)}
+                {renderTotalNominal(comparisonData.summary.totalBebanA)}
               </span>
               <span className="text-[10px] text-slate-500">{comparisonData.summary.totalGuruA} Pegawai Terdata</span>
             </div>
@@ -745,7 +817,7 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
             <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Beban THP ({comparePeriodB})</span>
               <span className="text-sm sm:text-lg font-black text-slate-800 dark:text-white mt-0.5 block">
-                {formatRp(comparisonData.summary.totalBebanB)}
+                {renderTotalNominal(comparisonData.summary.totalBebanB)}
               </span>
               <span className="text-[10px] text-slate-500">{comparisonData.summary.totalGuruB} Pegawai Terdata</span>
             </div>
@@ -755,7 +827,7 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className={`text-sm sm:text-lg font-black ${comparisonData.summary.selisihTotal > 0 ? 'text-rose-600 dark:text-rose-400' : comparisonData.summary.selisihTotal < 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-600'
                   }`}>
-                  {comparisonData.summary.selisihTotal > 0 ? '+' : ''}{formatRp(comparisonData.summary.selisihTotal)}
+                  {renderTotalNominal(comparisonData.summary.selisihTotal, '', comparisonData.summary.selisihTotal > 0 ? '+' : '')}
                 </span>
                 <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${comparisonData.summary.selisihTotal > 0 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                   }`}>
@@ -773,7 +845,7 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                     {comparisonData.summary.topIncrease.name}
                   </span>
                   <span className="text-[11px] font-black text-rose-600 dark:text-rose-400">
-                    +{formatRp(comparisonData.summary.topIncrease.diff)} (+{comparisonData.summary.topIncrease.pct}%)
+                    {renderTotalNominal(comparisonData.summary.topIncrease.diff, '', '+')} (+{comparisonData.summary.topIncrease.pct}%)
                   </span>
                 </div>
               ) : (
@@ -813,22 +885,39 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
-                {filteredComparisonRows.map((row, idx) => (
+                {filteredComparisonRows.map((row, idx) => {
+                  const rowKey = row.id || row.nipy || row.name;
+                  const masked = isTeacherMasked(rowKey);
+                  return (
                   <tr key={`comp_${idx}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="p-3.5 sticky left-0 bg-white dark:bg-slate-800 z-10 shadow-[1px_0_0_rgba(0,0,0,0.05)]">
-                      <div className="font-bold text-slate-800 dark:text-slate-200">{row.name}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{row.nipy} • {row.position}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-slate-800 dark:text-slate-200">{row.name}</div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">{row.nipy} • {row.position}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleTeacherMask(rowKey)}
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${masked ? 'text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-900/30' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
+                          title={masked ? 'Buka sensor nominal guru ini' : 'Sensor nominal guru ini'}
+                        >
+                          {masked ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </button>
+                      </div>
                     </td>
                     <td className="p-3.5 text-right font-medium text-slate-700 dark:text-slate-300 bg-blue-50/20 dark:bg-blue-900/5">
-                      {row.hasA ? formatRp(row.thpA) : <span className="text-slate-400 italic text-xs">Tidak ada data</span>}
+                      {row.hasA ? renderNominal(row.thpA, rowKey) : <span className="text-slate-400 italic text-xs">Tidak ada data</span>}
                     </td>
                     <td className="p-3.5 text-right font-medium text-slate-700 dark:text-slate-300 bg-indigo-50/20 dark:bg-indigo-900/5">
-                      {row.hasB ? formatRp(row.thpB) : <span className="text-slate-400 italic text-xs">Tidak ada data</span>}
+                      {row.hasB ? renderNominal(row.thpB, rowKey) : <span className="text-slate-400 italic text-xs">Tidak ada data</span>}
                     </td>
                     <td className="p-3.5 text-right font-black">
                       {row.hasA && row.hasB ? (
                         <span className={row.diff > 0 ? "text-rose-600 dark:text-rose-400" : row.diff < 0 ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}>
-                          {row.diff > 0 ? `+${formatRp(row.diff)}` : row.diff < 0 ? `-${formatRp(Math.abs(row.diff))}` : 'Rp 0'}
+                          {row.diff !== 0
+                            ? renderNominal(Math.abs(row.diff), rowKey, '', row.diff > 0 ? '+' : '-')
+                            : renderNominal(0, rowKey)}
                         </span>
                       ) : (
                         <span className="text-xs text-slate-400 italic">Data parsial</span>
@@ -860,7 +949,8 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {filteredComparisonRows.length === 0 && (
                   <tr>
                     <td colSpan="6" className="p-8 text-center text-slate-500 italic">
@@ -973,7 +1063,7 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                       </div>
                       <div className="flex justify-between text-xs sm:text-sm items-center">
                         <span className="text-slate-500 dark:text-slate-400">Total THP Bersih</span>
-                        <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatRp(arc.totalGaji)}</span>
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">{renderTotalNominal(arc.totalGaji)}</span>
                       </div>
                     </div>
 
@@ -1058,7 +1148,7 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
             </div>
             <div className="bg-white dark:bg-slate-800 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-xs">
               <span className="text-[9px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider block">Total Gaji Bersih</span>
-              <span className="text-sm sm:text-xl font-black text-emerald-600 dark:text-emerald-400">{formatRp(archiveMetrics.totalBersih)}</span>
+              <span className="text-sm sm:text-xl font-black text-emerald-600 dark:text-emerald-400">{renderTotalNominal(archiveMetrics.totalBersih)}</span>
             </div>
             <div className="bg-white dark:bg-slate-800 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-xs">
               <span className="text-[9px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider block">Total Jam Mengajar</span>
@@ -1076,8 +1166,8 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
             </div>
             <div className="bg-white dark:bg-slate-800 p-2.5 sm:p-3 rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-xs col-span-2 lg:col-span-1">
               <span className="text-[9px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider block">Total Potongan</span>
-              <span className="text-sm sm:text-xl font-black text-red-500">-{formatRp(archiveMetrics.totalPotongan)}</span>
-              <span className="text-[10px] text-slate-400">Kotor: {formatRp(archiveMetrics.totalKotor)}</span>
+              <span className="text-sm sm:text-xl font-black text-red-500">{renderTotalNominal(archiveMetrics.totalPotongan, '', '-')}</span>
+              <span className="text-[10px] text-slate-400">Kotor: {renderTotalNominal(archiveMetrics.totalKotor)}</span>
             </div>
           </div>
 
@@ -1095,6 +1185,8 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
               });
               const prevTHP = prevData ? calculatePayroll(prevData, settings).totalBersih : null;
               const diffIndividu = prevTHP !== null ? slip.totalBersih - prevTHP : null;
+              const maskKey = t.id || t.nipy || t.name;
+              const masked = isTeacherMasked(maskKey);
 
               const jam = slip.jamDihitung !== undefined
                 ? slip.jamDihitung
@@ -1109,25 +1201,35 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                       </h4>
                       <div className="text-[11px] text-slate-500 mt-0.5">{t.nipy} • {t.position}</div>
                     </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${t.status === 'Tetap' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'}`}>
-                      {t.status || 'Pegawai'}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleTeacherMask(maskKey)}
+                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${masked ? 'text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-900/30' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
+                        title={masked ? 'Buka sensor nominal guru ini' : 'Sensor nominal guru ini'}
+                      >
+                        {masked ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${t.status === 'Tetap' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'}`}>
+                        {t.status || 'Pegawai'}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between bg-emerald-50/60 dark:bg-emerald-900/20 p-2.5 rounded-lg border border-emerald-100 dark:border-emerald-800/40">
                     <div>
                       <span className="text-[9px] font-bold text-emerald-800 dark:text-emerald-300 block uppercase">THP Bersih</span>
-                      <span className="text-base font-black text-emerald-600 dark:text-emerald-400">{formatRp(slip.totalBersih)}</span>
+                      <span className="text-base font-black text-emerald-600 dark:text-emerald-400">{renderNominal(slip.totalBersih, maskKey)}</span>
                     </div>
                     <div className="text-right">
                       {prevTHP !== null ? (
                         diffIndividu !== 0 ? (
-                          <div className={`text-[11px] font-bold flex items-center justify-end gap-0.5 ${diffIndividu > 0 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`} title={`Gaji Bulan Lalu: ${formatRp(prevTHP)}`}>
+                          <div className={`text-[11px] font-bold flex items-center justify-end gap-0.5 ${diffIndividu > 0 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`} title={masked ? 'Nominal disensor (Mode Privasi)' : `Gaji Bulan Lalu: ${formatRp(prevTHP)}`}>
                             <TrendingUp size={11} className={diffIndividu < 0 ? 'rotate-180' : ''} />
-                            {diffIndividu > 0 ? '+' : ''}{formatRp(diffIndividu)}
+                            {renderNominal(Math.abs(diffIndividu), maskKey, '', diffIndividu > 0 ? '+' : '-')}
                           </div>
                         ) : (
-                          <div className="text-[11px] font-bold text-slate-400 flex items-center justify-end gap-0.5">
+                          <div className="text-[11px] font-bold text-slate-400 flex items-center justify-end gap-0.5" title={masked ? 'Nominal disensor (Mode Privasi)' : `Gaji Bulan Lalu: ${formatRp(prevTHP)}`}>
                             <Activity size={11} /> Sama
                           </div>
                         )
@@ -1140,8 +1242,8 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                   <div className="grid grid-cols-2 gap-1.5 text-[11px] bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700/50">
                     <div><span className="text-slate-400">Jam Mengajar:</span> <span className="font-bold block text-blue-600 dark:text-blue-400">{jam} Jam</span></div>
                     <div><span className="text-slate-400">Presensi Disiplin:</span> <span className="font-bold block text-teal-600 dark:text-teal-400">{slip.bonusHadir > 0 ? 'Disiplin Penuh' : 'Reguler'}</span></div>
-                    <div><span className="text-slate-400">Total Kotor:</span> <span className="font-bold block dark:text-slate-200">{formatRp(slip.totalKotor)}</span></div>
-                    <div><span className="text-slate-400">Total Potongan:</span> <span className="font-bold text-red-500 block">-{formatRp(slip.totalPotongan)}</span></div>
+                    <div><span className="text-slate-400">Total Kotor:</span> <span className="font-bold block dark:text-slate-200">{renderNominal(slip.totalKotor, maskKey)}</span></div>
+                    <div><span className="text-slate-400">Total Potongan:</span> <span className="font-bold text-red-500 block">{renderNominal(slip.totalPotongan, maskKey, '', '-')}</span></div>
                   </div>
 
                   <button
@@ -1193,6 +1295,8 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                   });
                   const prevTHP = prevData ? calculatePayroll(prevData, settings).totalBersih : null;
                   const diffIndividu = prevTHP !== null ? slip.totalBersih - prevTHP : null;
+                  const maskKey = t.id || t.nipy || t.name;
+                  const masked = isTeacherMasked(maskKey);
 
                   const jam = slip.jamDihitung !== undefined
                     ? slip.jamDihitung
@@ -1201,8 +1305,20 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                   return (
                     <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
                       <td className="p-4 sticky left-0 bg-white dark:bg-slate-800 group-hover:bg-slate-50 dark:group-hover:bg-slate-800/40 z-10 shadow-[1px_0_0_rgba(0,0,0,0.05)]">
-                        <div className="font-bold text-slate-800 dark:text-slate-200">{t.name}</div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">{t.nipy} • {t.position}</div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-slate-800 dark:text-slate-200">{t.name}</div>
+                            <div className="text-[10px] text-slate-500 mt-0.5">{t.nipy} • {t.position}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleTeacherMask(maskKey)}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${masked ? 'text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-900/30' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
+                            title={masked ? 'Buka sensor nominal guru ini' : 'Sensor nominal guru ini'}
+                          >
+                            {masked ? <EyeOff size={14} /> : <Eye size={14} />}
+                          </button>
+                        </div>
                       </td>
 
                       {/* Jam Mengajar */}
@@ -1223,19 +1339,19 @@ function ArsipView({ archives, setArchives, settings, setSettings, saveAuditLog,
                         )}
                       </td>
 
-                      <td className="p-4 text-right font-medium text-slate-600 dark:text-slate-300 bg-slate-50/30 dark:bg-slate-800/20">{formatRp(slip.totalKotor)}</td>
-                      <td className="p-4 text-right font-medium text-red-500">-{formatRp(slip.totalPotongan)}</td>
+                      <td className="p-4 text-right font-medium text-slate-600 dark:text-slate-300 bg-slate-50/30 dark:bg-slate-800/20">{renderNominal(slip.totalKotor, maskKey)}</td>
+                      <td className="p-4 text-right font-medium text-red-500">{renderNominal(slip.totalPotongan, maskKey, '', '-')}</td>
                       <td className="p-4 text-right bg-emerald-50/30 dark:bg-emerald-900/10">
-                        <div className="font-bold text-emerald-600 dark:text-emerald-400">{formatRp(slip.totalBersih)}</div>
+                        <div className="font-bold text-emerald-600 dark:text-emerald-400">{renderNominal(slip.totalBersih, maskKey)}</div>
 
                         {prevTHP !== null ? (
                           diffIndividu !== 0 ? (
-                            <div className={`mt-1 text-[9px] font-bold flex items-center justify-end gap-0.5 ${diffIndividu > 0 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`} title={`Gaji Bulan Lalu: ${formatRp(prevTHP)}`}>
+                            <div className={`mt-1 text-[9px] font-bold flex items-center justify-end gap-0.5 ${diffIndividu > 0 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`} title={masked ? 'Nominal disensor (Mode Privasi)' : `Gaji Bulan Lalu: ${formatRp(prevTHP)}`}>
                               <TrendingUp size={10} className={diffIndividu < 0 ? 'rotate-180' : ''} />
-                              {diffIndividu > 0 ? '+' : ''}{formatRp(diffIndividu)}
+                              {renderNominal(Math.abs(diffIndividu), maskKey, '', diffIndividu > 0 ? '+' : '-')}
                             </div>
                           ) : (
-                            <div className="mt-1 text-[9px] font-bold text-slate-400 flex items-center justify-end gap-0.5" title={`Gaji Bulan Lalu: ${formatRp(prevTHP)}`}>
+                            <div className="mt-1 text-[9px] font-bold text-slate-400 flex items-center justify-end gap-0.5" title={masked ? 'Nominal disensor (Mode Privasi)' : `Gaji Bulan Lalu: ${formatRp(prevTHP)}`}>
                               <Activity size={10} /> Sama
                             </div>
                           )
