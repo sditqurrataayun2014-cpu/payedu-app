@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  AlertCircle, Calculator, Eye, EyeOff, Fingerprint, Lock,
+  AlertCircle, Calculator, Download, Eye, EyeOff, Fingerprint, Lock,
   LogIn, Moon, PlusCircle, Save, ShieldCheck, Sun, UserCircle, X
 } from 'lucide-react';
 
@@ -16,7 +16,7 @@ import {
   registerBiometricLogin
 } from '../services/biometricService';
 
-export default function LoginView({ onLogin, isDarkMode, toggleTheme, settings, recordLogin, teachers, setTeachers }) {
+export default function LoginView({ onLogin, isDarkMode, toggleTheme, settings, recordLogin, teachers, setTeachers, onInstallApp, canNativeInstall = false, isAppInstalled = false }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
@@ -720,6 +720,17 @@ export default function LoginView({ onLogin, isDarkMode, toggleTheme, settings, 
           <button type="button" onClick={() => setShowRegisterModal(true)} disabled={isLoading} className="w-full bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-400 font-bold py-3.5 rounded-xl transition-all duration-300 text-sm tracking-widest uppercase flex justify-center items-center gap-2 mt-2 border border-blue-200 dark:border-blue-800/50 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed hover:-translate-y-1">
             <UserCircle size={18} /> Daftar Pegawai Baru
           </button>
+
+          {!isAppInstalled && typeof onInstallApp === 'function' && (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              className="w-full bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/20 dark:hover:bg-teal-900/40 text-teal-700 dark:text-teal-300 font-bold py-2.5 px-4 rounded-xl transition-all text-xs flex items-center justify-center gap-2 border border-teal-200 dark:border-teal-800/60 shadow-2xs cursor-pointer"
+            >
+              <Download size={15} />
+              <span>{canNativeInstall ? 'Instal Aplikasi ke Perangkat (Siap Pasang)' : 'Instal Aplikasi (HP / Laptop / PC)'}</span>
+            </button>
+          )}
 
           {/* Teks Design by & Version */}
           <div className="pt-6 text-center border-t-2 border-slate-200 dark:border-slate-600 mt-6">

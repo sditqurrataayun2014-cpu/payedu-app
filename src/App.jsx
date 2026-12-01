@@ -43,6 +43,10 @@ import { showAlert } from './utils/dialogService';
 
 const initialTeachers = [];
 
+const safeArray = (val) => (Array.isArray(val) ? val : []);
+const safeSettingsObj = (val) => (val && typeof val === 'object' && !Array.isArray(val) ? { ...defaultGeneralSettings, ...val } : defaultGeneralSettings);
+const safeSessionUser = (val) => (val && typeof val === 'object' && !Array.isArray(val) && val.role && val.name ? val : null);
+
 const sanitizeTeacherList = (list) => {
   if (!Array.isArray(list)) return [];
   const sanitized = list.map(sanitizeTeacherData);
@@ -58,26 +62,28 @@ export default function App() {
     return sanitizeTeacherList(safeStorageGet('payedu_teachers', initialTeachers));
   });
   const [user, setUser] = useState(() => {
-    return safeStorageGet('payedu_session', null);
+    return safeSessionUser(safeStorageGet('payedu_session', null));
   });
-  const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('payedu_theme') === 'dark');
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    try { return localStorage.getItem('payedu_theme') === 'dark'; } catch { return false; }
+  });
   const [generalSettings, setGeneralSettings] = useState(() => {
-    return safeStorageGet('payedu_settings', defaultGeneralSettings);
+    return safeSettingsObj(safeStorageGet('payedu_settings', defaultGeneralSettings));
   });
   const [feedbacks, setFeedbacks] = useState(() => {
-    return safeStorageGet('payedu_feedbacks', []);
+    return safeArray(safeStorageGet('payedu_feedbacks', []));
   });
   const [loginHistory, setLoginHistory] = useState(() => {
-    return sortLoginLogs(safeStorageGet('payedu_loginHistory', []));
+    return sortLoginLogs(safeArray(safeStorageGet('payedu_loginHistory', [])));
   });
   const [archives, setArchives] = useState(() => {
-    return safeStorageGet('payedu_archives', []);
+    return safeArray(safeStorageGet('payedu_archives', []));
   });
   const [presensiGuru, setPresensiGuru] = useState(() => {
-    return safeStorageGet('payedu_presensi_guru', []);
+    return safeArray(safeStorageGet('payedu_presensi_guru', []));
   });
   const [auditLogs, setAuditLogs] = useState(() => {
-    return safeStorageGet('payedu_audit_logs', []);
+    return safeArray(safeStorageGet('payedu_audit_logs', []));
   });
 
   // 📱 Handler Pembaruan Data Guru Ringkas (cth: ikat perangkat HP otomatis)
@@ -178,73 +184,95 @@ export default function App() {
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [isAppInstalled, setIsAppInstalled] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator?.standalone === true);
+  });
+
+  const safeLocalGet = (key) => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+  const safeLocalSet = (key, val) => {
+    try { localStorage.setItem(key, val); } catch { /* ignore private storage limit */ }
+  };
 
   useEffect(() => {
-    // Cek apakah user sudah pernah menolak banner ini
-    const hasDismissed = localStorage.getItem('payedu_dismiss_install');
-    if (hasDismissed) return;
+    const standalone = Boolean(
+      window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator?.standalone === true
+    );
 
     const handleBeforeInstallPrompt = (e) => {
       // Mencegah mini-infobar default muncul di mobile
       e.preventDefault();
-      // Simpan event sehingga bisa dipicu nanti dengan tombol
+      // Selalu tangkap event agar tombol Instal manual (Login/Header) berfungsi kapan saja
       setDeferredPrompt(e);
-      // Tampilkan banner custom kita
-      setShowInstallBanner(true);
+      if (!standalone && !safeLocalGet('payedu_dismiss_install')) {
+        setShowInstallBanner(true);
+      }
+    };
+
+    const handleAppInstalled = () => {
+      setShowInstallBanner(false);
+      setDeferredPrompt(null);
+      setIsAppInstalled(true);
+      safeLocalSet('payedu_dismiss_install', 'true');
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
 
-    window.addEventListener('appinstalled', () => {
-      // Sembunyikan banner jika user sudah berhasil instal
-      setShowInstallBanner(false);
-      setDeferredPrompt(null);
-      localStorage.setItem('payedu_dismiss_install', 'true');
-    });
-
-    // TAMBALAN CERDAS: Fallback Timeout
-    // Jika dalam 3.5 detik browser tidak memicu event native (misal di iOS/Safari atau manifest blm sempurna),
-    // kita paksa banner custom tetap muncul sebagai panduan shortcut.
-    const fallbackTimer = setTimeout(() => {
-      setShowInstallBanner(prev => {
-        if (!prev) return true;
-        return prev;
-      });
-    }, 3500);
+    let fallbackTimer = null;
+    if (!standalone && !safeLocalGet('payedu_dismiss_install')) {
+      fallbackTimer = setTimeout(() => {
+        setShowInstallBanner(prev => (!prev ? true : prev));
+      }, 3500);
+    }
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      clearTimeout(fallbackTimer);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
     };
   }, []);
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {
-      // Munculkan prompt instalasi bawaan browser jika tersedia (Chrome Android/Desktop)
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      setDeferredPrompt(null);
-      if (outcome === 'accepted') {
-        setShowInstallBanner(false);
-        localStorage.setItem('payedu_dismiss_install', 'true');
+      try {
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        setDeferredPrompt(null);
+        if (outcome === 'accepted') {
+          setShowInstallBanner(false);
+          setIsAppInstalled(true);
+          safeLocalSet('payedu_dismiss_install', 'true');
+          return;
+        }
+      } catch {
+        setDeferredPrompt(null);
       }
-    } else {
-      // TAMBALAN CERDAS: Jika prompt native tidak tersedia (iOS / Error config), 
-      // munculkan modal panduan instalasi manual.
-      setShowInstallGuide(true);
-      setShowInstallBanner(false);
     }
+    // Jika prompt native belum dipicu browser (mis. Safari iOS / desktop sudah prompt), tampilkan panduan instal
+    setShowInstallGuide(true);
+    setShowInstallBanner(false);
   };
 
   const handleDismissInstall = () => {
     setShowInstallBanner(false);
-    localStorage.setItem('payedu_dismiss_install', 'true'); // Simpan pilihan agar tidak mengganggu lagi
+    safeLocalSet('payedu_dismiss_install', 'true'); // Simpan pilihan agar tidak mengganggu lagi
   };
 
   // Fungsi Fetch Data Utama (Bisa dipanggil ulang saat terjadi konflik)
   const fetchCloudData = async (isBackgroundSync = false) => {
+    let loadingSafetyTimer = null;
     try {
-      if (!isBackgroundSync) setIsLoadingDb(true);
+      if (!isBackgroundSync) {
+        setIsLoadingDb(true);
+        // Failsafe agar perangkat dengan koneksi Chrome lambat/terganggu tidak macet di layar "Menghubungkan..."
+        loadingSafetyTimer = setTimeout(() => {
+          setIsLoadingDb(false);
+          setIsDataLoaded(true);
+        }, 6500);
+      }
 
       const res = await fetchFromSupabase({ isBackground: isBackgroundSync, role: user?.role });
 
@@ -419,6 +447,7 @@ export default function App() {
       console.warn("[Info Cloud] Gagal menjangkau Supabase/Cloud. Menggunakan data sisa di LocalStorage.", err);
       setHasConflict(false);
     } finally {
+      if (loadingSafetyTimer) clearTimeout(loadingSafetyTimer);
       if (!isBackgroundSync) setIsLoadingDb(false);
       setIsDataLoaded(true);
     }
@@ -1205,21 +1234,27 @@ export default function App() {
                 <Download size={32} />
               )}
             </div>
-            <h3 className="text-xl font-bold dark:text-white mb-2">Cara Instal Manual</h3>
-            <div className="text-sm text-slate-600 dark:text-slate-400 mb-6 space-y-3 text-left bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-100 dark:border-slate-700">
+            <h3 className="text-xl font-bold dark:text-white mb-2">Pasang Aplikasi di Perangkat</h3>
+            <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-6 space-y-3 text-left bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-100 dark:border-slate-700">
               <p>
-                <strong>📱 Pengguna iPhone / Safari:</strong><br />
-                1. Tekan ikon <strong>Share (Bagikan)</strong> di menu bawah.<br />
-                2. Geser ke bawah, pilih <strong>"Add to Home Screen"</strong>.
+                <strong>🤖 Android (Chrome / Edge):</strong><br />
+                1. Tekan ikon <strong>Titik Tiga (⋮)</strong> di pojok kanan atas.<br />
+                2. Pilih <strong>&quot;Tambahkan ke Layar Utama&quot;</strong> / <strong>&quot;Instal Aplikasi&quot;</strong>.
               </p>
               <div className="h-px bg-slate-200 dark:bg-slate-700 w-full"></div>
               <p>
-                <strong>🤖 Pengguna Android / Chrome:</strong><br />
-                1. Tekan ikon <strong>Titik Tiga</strong> di pojok kanan atas.<br />
-                2. Pilih <strong>"Install App"</strong> atau <strong>"Tambahkan ke Layar Utama"</strong>.
+                <strong>💻 Laptop / PC Desktop (Chrome / Edge):</strong><br />
+                1. Klik ikon <strong>Instal (layar + panah)</strong> di ujung kanan kolom alamat URL.<br />
+                2. Atau klik menu <strong>⋮ &gt; Cast, simpan, dan bagikan &gt; Instal aplikasi</strong>.
+              </p>
+              <div className="h-px bg-slate-200 dark:bg-slate-700 w-full"></div>
+              <p>
+                <strong>📱 iPhone / iPad (Safari):</strong><br />
+                1. Tekan ikon <strong>Share (Bagikan)</strong> di menu bawah.<br />
+                2. Pilih <strong>&quot;Add to Home Screen&quot;</strong>.
               </p>
             </div>
-            <button onClick={() => setShowInstallGuide(false)} className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition-colors shadow-sm">
+            <button onClick={() => setShowInstallGuide(false)} className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition-colors shadow-sm cursor-pointer">
               Mengerti, Tutup
             </button>
           </div>
@@ -1235,6 +1270,9 @@ export default function App() {
           recordLogin={recordLogin}
           teachers={teachers}
           setTeachers={setTeachers}
+          onInstallApp={handleInstallClick}
+          canNativeInstall={Boolean(deferredPrompt)}
+          isAppInstalled={isAppInstalled}
         />
       ) : (
         <MainLayout
@@ -1261,6 +1299,9 @@ export default function App() {
           syncStatus={syncStatus}
           hasConflict={hasConflict}
           resolveConflict={() => fetchCloudData(false)}
+          onInstallApp={handleInstallClick}
+          canNativeInstall={Boolean(deferredPrompt)}
+          isAppInstalled={isAppInstalled}
         />
       )}
       <GlobalDialogHost appName={generalSettings?.appName || 'PayEdu'} />

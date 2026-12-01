@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   AlertCircle, Archive, BarChart3, Calculator, CalendarDays,
-  CheckCircle, ChevronDown, ChevronUp, Clock, CreditCard, Eye, FileText,
+  CheckCircle, ChevronDown, ChevronUp, Clock, CreditCard, Download, Eye, FileText,
   Fingerprint, History, Info, LayoutDashboard, Lock, LogOut, Menu,
   MessageSquare, Moon, RefreshCw, Settings, Sun, UserCheck,
   UserCircle, Users, Wallet, WifiOff, Wrench, X
@@ -29,7 +29,7 @@ import { showAlert } from '../utils/dialogService';
 import { createTeacherPatchHandler, pushCloudData as pushToSupabase } from '../services/dbService';
 import { popAndCloseTopBackModal } from '../services/navigationService';
 
-export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, teachers, setTeachers, settings, setSettings, feedbacks, setFeedbacks, loginHistory, setLoginHistory, archives, setArchives, presensiGuru, setPresensiGuru, auditLogs, setAuditLogs, saveAuditLog, isOnline, syncStatus, hasConflict, resolveConflict, onToggleMaintenance }) {
+export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, teachers, setTeachers, settings, setSettings, feedbacks, setFeedbacks, loginHistory, setLoginHistory, archives, setArchives, presensiGuru, setPresensiGuru, auditLogs, setAuditLogs, saveAuditLog, isOnline, syncStatus, hasConflict, resolveConflict, onToggleMaintenance, onInstallApp, canNativeInstall = false, isAppInstalled = false }) {
   const isReadOnly = isReadOnlyUser(user);
   const noop = useCallback(() => { }, []);
   const safeSetTeachers = isReadOnly ? noop : setTeachers;
@@ -512,6 +512,20 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
           </div>
           
           <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+            {!isAppInstalled && typeof onInstallApp === 'function' && (
+              <button
+                type="button"
+                onClick={onInstallApp}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full border border-teal-300 dark:border-teal-700 bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/30 dark:hover:bg-teal-900/50 text-teal-700 dark:text-teal-300 transition-all duration-300 shadow-xs cursor-pointer shrink-0"
+                title={canNativeInstall ? 'Instal aplikasi ini langsung ke HP/Laptop/PC' : 'Lihat cara instal aplikasi di HP/Laptop/PC'}
+              >
+                <Download size={13} className="text-teal-600 dark:text-teal-400" />
+                <span className="text-[11px] font-extrabold tracking-wide uppercase">
+                  <span className="hidden sm:inline">Instal App</span>
+                  <span className="sm:hidden">Instal</span>
+                </span>
+              </button>
+            )}
             {/* FITUR BARU: Tombol Sinkronisasi Interaktif ke Cloud (Terkunci untuk Yayasan Read-Only) */}
             {isManagementRole && (
               <button

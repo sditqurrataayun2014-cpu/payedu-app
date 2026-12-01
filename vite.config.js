@@ -11,26 +11,10 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        navigateFallback: null,
-        globPatterns: ['**/*.{js,css,ico,png,svg,webmanifest,woff,woff2}'],
+        navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/assets\//, /^\/sw\.js/, /^\/workbox-/, /^\/manifest\.webmanifest/],
+        globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
         runtimeCaching: [
-          {
-            urlPattern: ({ request, url }) =>
-              url.origin === self.location.origin &&
-              (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html'),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'html-navigation-cache',
-              networkTimeoutSeconds: 3,
-              expiration: {
-                maxEntries: 5,
-                maxAgeSeconds: 60 * 60 * 24 * 7
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
@@ -61,26 +45,38 @@ export default defineConfig({
           }
         ]
       },
-      includeAssets: ['favicon.ico', 'pwa-192x192.png', 'pwa-512x512.png'],
+      includeAssets: [],
       manifest: {
+        id: '/',
         name: 'Sistem Penggajian & Presensi SDIT Qurrata A\'yun',
         short_name: 'PayEdu QA',
         description: 'Sistem Informasi SDM, Presensi, dan Finansial Sekolah',
+        lang: 'id',
+        start_url: '/',
+        scope: '/',
         theme_color: '#0d9488',
         background_color: '#f8fafc',
         display: 'standalone',
-        orientation: 'portrait',
+        display_override: ['standalone', 'minimal-ui'],
+        prefer_related_applications: false,
         icons: [
           {
             src: 'pwa-192x192.png',
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
           },
           {
             src: 'pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
+          },
+          {
+            src: 'pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           }
         ]
       }

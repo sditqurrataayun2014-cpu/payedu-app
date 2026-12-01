@@ -1,20 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/pwa-192x192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d9488" />
+    <meta name="description" content="Sistem Penggajian, Presensi Digital, dan Beban Kerja Guru SDIT Qurrata A'yun Kandis" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="PayEdu QA" />
     <title>Gajian SD-IT QA</title>
     <script>
       (function () {
         var RECOVERY_KEY = 'payedu_asset_recovery_ts';
+        var didTrigger = false;
+
+        // Bersihkan cache HTML lama ('html-navigation-cache') yang sempat memicu mismatch chunk di Chrome normal
+        if ('caches' in window) {
+          caches.delete('html-navigation-cache').catch(function () {});
+        }
+
         function recoverStaleAssets() {
+          if (didTrigger) return;
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
           try {
             var last = Number(sessionStorage.getItem(RECOVERY_KEY) || 0);
             if (Date.now() - last < 15000) return;
             sessionStorage.setItem(RECOVERY_KEY, String(Date.now()));
           } catch (err) {}
+          didTrigger = true;
 
           Promise.resolve()
             .then(function () {
@@ -45,6 +61,19 @@
             recoverStaleAssets();
           }
         }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          var msg = String((reason && (reason.message || reason)) || '');
+          if (
+            msg.indexOf('Failed to fetch dynamically imported module') !== -1 ||
+            msg.indexOf('Importing a module script failed') !== -1 ||
+            msg.indexOf('Unable to preload CSS') !== -1 ||
+            msg.indexOf('Loading chunk') !== -1
+          ) {
+            recoverStaleAssets();
+          }
+        });
       })();
     </script>
   </head>
