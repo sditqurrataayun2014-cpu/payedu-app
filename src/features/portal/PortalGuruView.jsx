@@ -1078,15 +1078,16 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
     </button>
   ) : null;
 
-  // 🪄 KONFIGURASI MENU BOTTOM NAVIGATION (ANDROID STYLE)
+  // 🪄 KONFIGURASI MENU BOTTOM NAVIGATION (ANDROID STYLE) - BERURUTAN SESUAI MENU SIDEBAR
   const bottomNavItems = [
+    { id: 'portal_dashboard', label: 'Profil', icon: UserCircle },
     { id: 'portal_presensi', label: 'Presensi', icon: Fingerprint },
-    { id: 'portal_kehadiran', label: 'Absen', icon: Clock },
     { id: 'portal_jadwal', label: 'Jadwal', icon: CalendarDays },
+    { id: 'portal_kehadiran', label: 'Absen', icon: Clock },
     { id: 'portal_gaji', label: 'Gaji', icon: Wallet },
-    { id: 'portal_dashboard', label: 'Profil', icon: UserCircle }, // Profil kini di tengah
-    { id: 'portal_riwayat', label: 'Riwayat', icon: History },
     { id: 'portal_pinjaman', label: 'Kasbon', icon: CreditCard },
+    { id: 'portal_riwayat', label: 'Riwayat', icon: History },
+    { id: 'portal_info', label: 'Info Sistem', icon: Info },
     { id: 'portal_saran', label: 'Bantuan', icon: MessageSquare },
   ];
 
@@ -4158,6 +4159,7 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
             const getGradient = (id) => {
               switch (id) {
                 case 'portal_dashboard': return 'from-blue-500 to-indigo-600';
+                case 'portal_presensi': return 'from-teal-500 to-emerald-600';
                 case 'portal_jadwal': return 'from-pink-500 to-rose-600';
                 case 'portal_kehadiran': return 'from-amber-500 to-orange-600';
                 case 'portal_gaji': return 'from-emerald-500 to-teal-600';
@@ -4172,6 +4174,7 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
             const getTextColor = (id) => {
               switch (id) {
                 case 'portal_dashboard': return 'text-blue-600 dark:text-blue-400';
+                case 'portal_presensi': return 'text-teal-600 dark:text-teal-400';
                 case 'portal_jadwal': return 'text-pink-600 dark:text-pink-400';
                 case 'portal_kehadiran': return 'text-amber-600 dark:text-amber-400';
                 case 'portal_gaji': return 'text-emerald-600 dark:text-emerald-400';
@@ -4187,7 +4190,7 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className="snap-center relative flex flex-col items-center justify-center shrink-0 min-w-[58px] sm:min-w-[66px] h-full outline-none group py-1"
+                className="snap-center relative flex flex-col items-center justify-center shrink-0 min-w-[60px] sm:min-w-[66px] h-full outline-none group py-1"
               >
                 {/* Icon Container */}
                 <div className={`flex items-center justify-center transition-all duration-200 relative ${isActive
@@ -4212,7 +4215,7 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                 </div>
 
                 {/* Teks Label (Selalu terbaca, rapi & presisi) */}
-                <span className={`text-[10px] tracking-tight mt-0.5 transition-colors duration-200 truncate max-w-[56px] text-center ${isActive
+                <span className={`text-[10px] tracking-tight mt-0.5 transition-colors duration-200 truncate max-w-[60px] text-center ${isActive
                     ? `font-black ${getTextColor(item.id)}`
                     : 'font-semibold text-slate-400 dark:text-slate-500'
                   }`}>
