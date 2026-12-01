@@ -6,7 +6,8 @@ import {
 } from 'lucide-react';
 
 import {
-  getFormattedPeriod, isTeacherActive, safeStorageSet, isReadOnlyUser
+  getFormattedPeriod, isTeacherActive, safeStorageSet, isReadOnlyUser,
+  getCurrentCalendarPeriod, normalizePeriodKey, getTeacherPeriodData, updateTeacherPeriodData
 } from '../../utils/payrollUtils';
 import { exportTeachingHoursToExcel } from '../../services/excelExportService';
 import { pushCloudData as pushToSupabase } from '../../services/dbService';
@@ -17,7 +18,34 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
   const [search, setSearch] = useState('');
   const fileInputRef = useRef(null);
   const mesinInputRef = useRef(null); // TAMBAHAN: Ref khusus untuk mesin absen
-  const bulan = getFormattedPeriod(settings?.payrollPeriod);
+
+  const activePayrollPeriod = normalizePeriodKey(settings?.payrollPeriod) || getCurrentCalendarPeriod();
+  const calendarPeriod = getCurrentCalendarPeriod();
+
+  const availablePeriods = useMemo(() => {
+    const set = new Set();
+    if (activePayrollPeriod) set.add(activePayrollPeriod);
+    if (calendarPeriod) set.add(calendarPeriod);
+    (teachers || []).forEach(t => {
+      Object.keys(t.payroll?.periodSnapshots || {}).forEach(k => {
+        const nk = normalizePeriodKey(k);
+        if (nk) set.add(nk);
+      });
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [activePayrollPeriod, calendarPeriod, teachers]);
+
+  const [selectedPeriod, setSelectedPeriod] = useState(activePayrollPeriod);
+  const [prevPayrollPeriod, setPrevPayrollPeriod] = useState(activePayrollPeriod);
+  if (prevPayrollPeriod !== activePayrollPeriod) {
+    setPrevPayrollPeriod(activePayrollPeriod);
+    setSelectedPeriod(activePayrollPeriod);
+  }
+
+  const isPayrollPeriod = selectedPeriod === activePayrollPeriod;
+  const isPeriodLocked = isPayrollPeriod && settings?.payrollStatus === 'Approved';
+  const isEditingDisabled = readOnly || isPeriodLocked;
+  const bulan = getFormattedPeriod(selectedPeriod);
 
   // STATE BARU UNTUK FITUR EDIT MANUAL & FILTER
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -38,12 +66,12 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
   const [selectedSyncIds, setSelectedSyncIds] = useState([]);
   const [syncToast, setSyncToast] = useState(null);
 
-  // Periode bulan aktif format 'YYYY-MM'
-  const currentPeriod = settings?.payrollPeriod || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+  // Periode bulan terpilih format 'YYYY-MM'
+  const currentPeriod = selectedPeriod;
 
   const activeTeachers = useMemo(() => (teachers || []).filter(isTeacherActive), [teachers]);
 
-  // Mapping data keterlambatan dari presensiGuru untuk setiap guru pada periode aktif
+  // Mapping data keterlambatan dari presensiGuru untuk setiap guru pada periode terpilih
   const teacherPresensiMap = useMemo(() => {
     const map = {};
     if (!Array.isArray(presensiGuru) || presensiGuru.length === 0) return map;
@@ -91,7 +119,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     return map;
   }, [presensiGuru, activeTeachers, currentPeriod]);
 
-  // Total guru yang terlambat di Presensi Guru bulan ini
+  // Total guru yang terlambat di Presensi Guru pada periode terpilih
   const totalGuruTelatPresensi = useMemo(() => {
     return Object.values(teacherPresensiMap).filter(v => v.totalSessionsLate > 0).length;
   }, [teacherPresensiMap]);
@@ -101,7 +129,8 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     return activeTeachers.map(t => {
       const pInfo = teacherPresensiMap[t.id] || { totalSessionsLate: 0, uniqueDaysLate: 0, totalMinutesLate: 0, details: [] };
       const presensiLate = syncMethod === 'hari' ? pInfo.uniqueDaysLate : pInfo.totalSessionsLate;
-      const tableLate = t.payroll?.disiplin?.telat !== undefined ? Number(t.payroll.disiplin.telat) : 0;
+      const periodDisiplin = getTeacherPeriodData(t, selectedPeriod, settings).disiplin;
+      const tableLate = periodDisiplin?.telat !== undefined ? Number(periodDisiplin.telat) : 0;
       const isDiff = presensiLate !== tableLate;
       return {
         id: t.id,
@@ -115,7 +144,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
         totalMinutesLate: pInfo.totalMinutesLate
       };
     });
-  }, [activeTeachers, teacherPresensiMap, syncMethod]);
+  }, [activeTeachers, teacherPresensiMap, syncMethod, selectedPeriod, settings]);
 
   // Filter list per pencarian dan tab di dalam modal
   const filteredSyncList = useMemo(() => {
@@ -130,7 +159,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // Buka modal sinkronisasi dan pre-select guru yang berbeda / terlambat
   const handleOpenSyncModal = () => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     const diffIds = syncComparisonList
       .filter(item => item.isDiff || item.presensiLate > 0)
       .map(item => item.id);
@@ -140,7 +169,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // Terapkan sinkronisasi massal dari Presensi Guru ke tabel Rekap Jam Mengajar
   const handleApplySync = () => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     if (selectedSyncIds.length === 0) {
       showAlert("Silakan pilih minimal 1 pegawai untuk disinkronkan.");
       return;
@@ -153,16 +182,13 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
       if (selectedSet.has(t.id)) {
         const pInfo = teacherPresensiMap[t.id];
         const newLate = pInfo ? (syncMethod === 'hari' ? pInfo.uniqueDaysLate : pInfo.totalSessionsLate) : 0;
-        return {
-          ...t,
-          payroll: {
-            ...(t.payroll || {}),
-            disiplin: {
-              ...(t.payroll?.disiplin || {}),
-              telat: newLate
-            }
+        return updateTeacherPeriodData(t, selectedPeriod, settings, (pd) => ({
+          ...pd,
+          disiplin: {
+            ...(pd.disiplin || {}),
+            telat: newLate
           }
-        };
+        }));
       }
       return t;
     });
@@ -196,14 +222,15 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   const filtered = activeTeachers.filter(t => {
     const matchSearch = t.name.toLowerCase().includes(search.toLowerCase()) || t.nipy.includes(search);
+    const periodData = getTeacherPeriodData(t, selectedPeriod, settings);
 
     let matchFilter = true;
     if (activeFilter === 'kurang_jam') {
-      const wajib = t.payroll?.jamMengajar?.wajib !== undefined && t.payroll?.jamMengajar?.wajib !== '' ? Number(t.payroll.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
-      const real = t.payroll?.jamMengajar?.realisasi || 0;
+      const wajib = periodData.jamMengajar?.wajib !== undefined && periodData.jamMengajar?.wajib !== '' ? Number(periodData.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
+      const real = periodData.jamMengajar?.realisasi || 0;
       if (real >= wajib) matchFilter = false;
     } else if (activeFilter === 'sering_telat') {
-      const telat = t.payroll?.disiplin?.telat || 0;
+      const telat = periodData.disiplin?.telat || 0;
       if (telat < 3) matchFilter = false;
     }
 
@@ -217,9 +244,10 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     let seringTelat = 0;
 
     activeTeachers.forEach(t => {
-      const real = t.payroll?.jamMengajar?.realisasi || 0;
-      const wajib = t.payroll?.jamMengajar?.wajib !== undefined && t.payroll?.jamMengajar?.wajib !== '' ? Number(t.payroll.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
-      const telat = t.payroll?.disiplin?.telat || 0;
+      const periodData = getTeacherPeriodData(t, selectedPeriod, settings);
+      const real = periodData.jamMengajar?.realisasi || 0;
+      const wajib = periodData.jamMengajar?.wajib !== undefined && periodData.jamMengajar?.wajib !== '' ? Number(periodData.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
+      const telat = periodData.disiplin?.telat || 0;
 
       totalJam += real;
       if (real < wajib) kurangJam++;
@@ -227,7 +255,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     });
 
     return { totalJam, kurangJam, seringTelat };
-  }, [activeTeachers]);
+  }, [activeTeachers, selectedPeriod, settings]);
 
   // Fungsi Helper untuk mensimulasikan sebaran jam mengajar 1-31 hari (Preview)
   // Ini akan memecah "Total Realisasi" ke beberapa tanggal agar tabel tidak kosong
@@ -249,30 +277,27 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // TAMBAHAN: Fungsi Reset Data Bulan Baru dengan Custom Modal
   const handleResetBulan = () => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     setConfirmReset(true);
   };
 
   const executeResetBulan = () => {
-    if (readOnly) return;
-    setTeachers(prev => prev.map(t => ({
-      ...t,
-      payroll: {
-        ...t.payroll,
-        jamMengajar: {
-          ...t.payroll.jamMengajar,
-          harian: Array(31).fill(''),
-          realisasi: 0,
-          jamPlus: 0
-        },
-        disiplin: {
-          ...t.payroll.disiplin,
-          telat: 0
-        }
+    if (isEditingDisabled) return;
+    setTeachers(prev => prev.map(t => updateTeacherPeriodData(t, selectedPeriod, settings, (pd) => ({
+      ...pd,
+      jamMengajar: {
+        ...(pd.jamMengajar || {}),
+        harian: Array(31).fill(''),
+        realisasi: 0,
+        jamPlus: 0
+      },
+      disiplin: {
+        ...(pd.disiplin || {}),
+        telat: 0
       }
-    })));
+    }))));
     setConfirmReset(false);
-    setTimeout(() => showAlert("Sukses! Data absensi seluruh guru telah dibersihkan untuk periode bulan baru."), 200);
+    setTimeout(() => showAlert(`Sukses! Data absensi periode ${bulan} telah dibersihkan.`), 200);
   };
 
   const handleExportExcel = () => {
@@ -282,7 +307,8 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
         teachers: filtered,
         settings,
         presensiGuru,
-        bulan
+        bulan,
+        periodKey: selectedPeriod
       });
       return;
     } catch (err) {
@@ -295,15 +321,16 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     const csvRows = [headers.join(';')];
 
     filtered.forEach(t => {
-      const wajib = t.payroll?.jamMengajar?.wajib !== undefined && t.payroll?.jamMengajar?.wajib !== '' ? Number(t.payroll.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
-      const real = t.payroll?.jamMengajar?.realisasi || 0;
-      const jsjm = t.payroll?.jamMengajar?.jsjm || 0;
-      const jamPlus = t.payroll?.jamMengajar?.jamPlus || 0;
+      const periodData = getTeacherPeriodData(t, selectedPeriod, settings);
+      const wajib = periodData.jamMengajar?.wajib !== undefined && periodData.jamMengajar?.wajib !== '' ? Number(periodData.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
+      const real = periodData.jamMengajar?.realisasi || 0;
+      const jsjm = periodData.jamMengajar?.jsjm || 0;
+      const jamPlus = periodData.jamMengajar?.jamPlus || 0;
       const selisih = (real + jsjm) - wajib + jamPlus;
-      const telat = t.payroll?.disiplin?.telat || 0;
+      const telat = periodData.disiplin?.telat || 0;
       const tepatWaktu = Math.max(0, real - telat);
 
-      const dailyData = t.payroll?.jamMengajar?.harian || getDailyHours(real, t.id);
+      const dailyData = periodData.jamMengajar?.harian || getDailyHours(real, t.id);
       const dailyString = dailyData.map(d => d || '').join(';');
 
       const row = [`"${t.name}"`, dailyString, jamPlus, real, wajib, jsjm, selisih, telat, tepatWaktu];
@@ -322,7 +349,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // PERBAIKAN: Fungsi Import sekarang menyerap data Tgl 1 sampai Tgl 31 secara presisi
   const handleImportExcel = (e) => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     const file = e.target.files[0];
     if (!file) return;
 
@@ -383,21 +410,18 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
               if (!isNaN(val) && Number(val) > 0) autoHadir++;
             });
 
-            updatedTeachers[teacherIndex] = {
-              ...updatedTeachers[teacherIndex],
-              payroll: {
-                ...updatedTeachers[teacherIndex].payroll,
-                jamMengajar: {
-                  ...updatedTeachers[teacherIndex].payroll.jamMengajar,
-                  realisasi: jamVal,
-                  harian: harianData // <- Menyimpan rincian harian
-                },
-                disiplin: {
-                  ...(updatedTeachers[teacherIndex].payroll?.disiplin || {}),
-                  hadir: autoHadir // Disimpan otomatis
-                }
+            updatedTeachers[teacherIndex] = updateTeacherPeriodData(updatedTeachers[teacherIndex], selectedPeriod, settings, (pd) => ({
+              ...pd,
+              jamMengajar: {
+                ...(pd.jamMengajar || {}),
+                realisasi: jamVal,
+                harian: harianData
+              },
+              disiplin: {
+                ...(pd.disiplin || {}),
+                hadir: autoHadir
               }
-            };
+            }));
             updatedCount++;
           }
         }
@@ -405,7 +429,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
       if (updatedCount > 0) {
         setTeachers(updatedTeachers);
-        showAlert(`Berhasil! Total jam dan rincian harian (Tgl 1-31) untuk ${updatedCount} guru telah diperbarui ke dalam sistem.`);
+        showAlert(`Berhasil! Total jam dan rincian harian (Tgl 1-31) untuk ${updatedCount} guru pada periode ${bulan} telah diperbarui.`);
       } else {
         showAlert('Tidak ada data guru yang cocok untuk diperbarui.');
       }
@@ -416,7 +440,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // FITUR BARU 1: Integrasi Mesin Absensi (Fingerprint/FaceID seperti Solution)
   const handleImportMesinAbsen = (e) => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     const file = e.target.files[0];
     if (!file) return;
 
@@ -461,20 +485,17 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
           // Pencocokan cerdas berdasarkan nama guru
           const teacherIndex = updatedTeachers.findIndex(t => t.name.toLowerCase() === teacherName.toLowerCase());
           if (teacherIndex !== -1) {
-            updatedTeachers[teacherIndex] = {
-              ...updatedTeachers[teacherIndex],
-              payroll: {
-                ...updatedTeachers[teacherIndex].payroll,
-                jamMengajar: {
-                  ...updatedTeachers[teacherIndex].payroll.jamMengajar,
-                  realisasi: hadirVal // Asumsi hadir harian = realisasi (Bisa disesuaikan dengan rule sekolah)
-                },
-                disiplin: {
-                  ...updatedTeachers[teacherIndex].payroll.disiplin,
-                  telat: isNaN(telatVal) ? 0 : telatVal
-                }
+            updatedTeachers[teacherIndex] = updateTeacherPeriodData(updatedTeachers[teacherIndex], selectedPeriod, settings, (pd) => ({
+              ...pd,
+              jamMengajar: {
+                ...(pd.jamMengajar || {}),
+                realisasi: hadirVal
+              },
+              disiplin: {
+                ...(pd.disiplin || {}),
+                telat: isNaN(telatVal) ? 0 : telatVal
               }
-            };
+            }));
             updatedCount++;
           }
         }
@@ -494,10 +515,11 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // FUNGSI HANDLER UNTUK EDIT MANUAL
   const handleOpenEdit = (t) => {
-    if (readOnly) return;
-    const real = t.payroll?.jamMengajar?.realisasi || 0;
+    if (isEditingDisabled) return;
+    const periodData = getTeacherPeriodData(t, selectedPeriod, settings);
+    const real = periodData.jamMengajar?.realisasi || 0;
     // Ambil data harian yang ada, atau buat simulasi jika belum ada
-    const dailyData = t.payroll?.jamMengajar?.harian || getDailyHours(real, t.id);
+    const dailyData = periodData.jamMengajar?.harian || getDailyHours(real, t.id);
 
     // Pastikan array selalu berisi 31 elemen untuk tanggal 1-31
     const safeData = Array.from({ length: 31 }, (_, i) => dailyData[i] !== undefined ? dailyData[i] : '');
@@ -506,7 +528,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
       id: t.id,
       name: t.name,
       harian: safeData,
-      telat: t.payroll?.disiplin?.telat !== undefined ? t.payroll?.disiplin?.telat : 0
+      telat: periodData.disiplin?.telat !== undefined ? periodData.disiplin.telat : 0
     });
     setIsEditModalOpen(true);
   };
@@ -524,7 +546,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
   };
 
   const handleSaveEdit = () => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     setIsSaving(true); // Aktifkan animasi loading
 
     // Hitung ulang total realisasi berdasarkan input 31 hari (Hanya menjumlahkan angka)
@@ -542,22 +564,19 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     setTimeout(() => {
       const updated = teachers.map(t => {
         if (t.id === editingData.id) {
-          return {
-            ...t,
-            payroll: {
-              ...(t.payroll || {}),
-              jamMengajar: {
-                ...(t.payroll?.jamMengajar || {}),
-                harian: editingData.harian,
-                realisasi: totalRealisasi
-              },
-              disiplin: {
-                ...(t.payroll?.disiplin || {}),
-                hadir: autoHadir,
-                telat: newTelat
-              }
+          return updateTeacherPeriodData(t, selectedPeriod, settings, (pd) => ({
+            ...pd,
+            jamMengajar: {
+              ...(pd.jamMengajar || {}),
+              harian: editingData.harian,
+              realisasi: totalRealisasi
+            },
+            disiplin: {
+              ...(pd.disiplin || {}),
+              hadir: autoHadir,
+              telat: newTelat
             }
-          };
+          }));
         }
         return t;
       });
@@ -574,20 +593,17 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // FUNGSI BARU: Untuk mengubah jam wajib langsung di tabel
   const handleInlineWajibChange = (teacherId, newValue) => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     const wajibVal = newValue === '' ? '' : Math.max(0, Number(newValue));
     setTeachers(prev => prev.map(t => {
       if (t.id === teacherId) {
-        return {
-          ...t,
-          payroll: {
-            ...(t.payroll || {}),
-            jamMengajar: {
-              ...(t.payroll?.jamMengajar || {}),
-              wajib: wajibVal
-            }
+        return updateTeacherPeriodData(t, selectedPeriod, settings, (pd) => ({
+          ...pd,
+          jamMengajar: {
+            ...(pd.jamMengajar || {}),
+            wajib: wajibVal
           }
-        };
+        }));
       }
       return t;
     }));
@@ -595,20 +611,17 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // FUNGSI BARU: Untuk mengubah JSJM (Jabatan Setara Jam Mengajar)
   const handleInlineJsjmChange = (teacherId, newValue) => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     const jsjmVal = newValue === '' ? '' : Math.max(0, Number(newValue));
     setTeachers(prev => prev.map(t => {
       if (t.id === teacherId) {
-        return {
-          ...t,
-          payroll: {
-            ...(t.payroll || {}),
-            jamMengajar: {
-              ...(t.payroll?.jamMengajar || {}),
-              jsjm: jsjmVal
-            }
+        return updateTeacherPeriodData(t, selectedPeriod, settings, (pd) => ({
+          ...pd,
+          jamMengajar: {
+            ...(pd.jamMengajar || {}),
+            jsjm: jsjmVal
           }
-        };
+        }));
       }
       return t;
     }));
@@ -616,20 +629,17 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // FUNGSI BARU: Untuk mengubah Jam Plus (Tambahan Jam) langsung di tabel
   const handleInlineJamPlusChange = (teacherId, newValue) => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     const jamPlusVal = newValue === '' ? '' : Math.max(0, Number(newValue));
     setTeachers(prev => prev.map(t => {
       if (t.id === teacherId) {
-        return {
-          ...t,
-          payroll: {
-            ...(t.payroll || {}),
-            jamMengajar: {
-              ...(t.payroll?.jamMengajar || {}),
-              jamPlus: jamPlusVal
-            }
+        return updateTeacherPeriodData(t, selectedPeriod, settings, (pd) => ({
+          ...pd,
+          jamMengajar: {
+            ...(pd.jamMengajar || {}),
+            jamPlus: jamPlusVal
           }
-        };
+        }));
       }
       return t;
     }));
@@ -637,23 +647,20 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
   // 🪄 TAMBALAN CERDAS: Fungsi untuk mengubah jumlah telat langsung di tabel (Manual/Quick-Sync)
   const handleInlineTelatChange = (teacherId, newValue) => {
-    if (readOnly) return;
+    if (isEditingDisabled) return;
     const telatVal = newValue === '' ? '' : Math.max(0, Number(newValue));
     const target = teachers.find(t => t.id === teacherId);
-    const oldVal = target?.payroll?.disiplin?.telat || 0;
+    const oldVal = target ? (getTeacherPeriodData(target, selectedPeriod, settings).disiplin?.telat || 0) : 0;
 
     const updated = teachers.map(t => {
       if (t.id === teacherId) {
-        return {
-          ...t,
-          payroll: {
-            ...(t.payroll || {}),
-            disiplin: {
-              ...(t.payroll?.disiplin || {}),
-              telat: telatVal
-            }
+        return updateTeacherPeriodData(t, selectedPeriod, settings, (pd) => ({
+          ...pd,
+          disiplin: {
+            ...(pd.disiplin || {}),
+            telat: telatVal
           }
-        };
+        }));
       }
       return t;
     });
@@ -666,7 +673,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
         user?.name || 'Administrator',
         'Ubah Keterlambatan',
         target.name,
-        `Mengubah keterlambatan ${target.name} dari ${oldVal} menjadi ${telatVal} kali`,
+        `Mengubah keterlambatan ${target.name} (${bulan}) dari ${oldVal} menjadi ${telatVal} kali`,
         'finansial'
       );
     }
@@ -1127,6 +1134,60 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
         <FileText size={100} className="absolute -right-6 -top-6 text-white/10 transform rotate-12 pointer-events-none hidden sm:block" />
       </div>
 
+      {/* PEMISAHAN PERIODE: PERIODE PENGGAJIAN (MENUNGGU TUTUP BUKU) vs BULAN KALENDER BERJALAN */}
+      {(availablePeriods.length > 1 || isPeriodLocked) && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 p-3 sm:p-3.5 shadow-xs flex flex-col gap-2.5 shrink-0 mb-3 sm:mb-5 no-print">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {availablePeriods.map(pk => {
+                const isSel = selectedPeriod === pk;
+                const isPay = pk === activePayrollPeriod;
+                const isCal = pk === calendarPeriod;
+                const badgeText = isPay
+                  ? (settings?.payrollStatus === 'Approved' ? 'Disahkan / Terkunci' : settings?.payrollStatus === 'Pending' ? 'Menunggu Approval' : 'Periode Gaji Aktif')
+                  : (isCal ? 'Bulan Berjalan' : 'Arsip Sementara');
+                return (
+                  <button
+                    key={pk}
+                    type="button"
+                    onClick={() => setSelectedPeriod(pk)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 border ${isSel
+                      ? (isPay ? 'bg-orange-600 text-white border-orange-700 shadow-sm' : 'bg-emerald-600 text-white border-emerald-700 shadow-sm')
+                      : 'bg-slate-50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-orange-300'
+                      }`}
+                  >
+                    <span>{getFormattedPeriod(pk)}</span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold inline-flex items-center gap-1 ${isSel
+                      ? 'bg-white/20 text-white'
+                      : (isPay && settings?.payrollStatus === 'Approved'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                        : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300')
+                      }`}>
+                      {isPay && settings?.payrollStatus === 'Approved' && <Lock size={10} />}
+                      {badgeText}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {isPayrollPeriod
+                ? 'Terhubung langsung ke perhitungan slip gaji periode berjalan.'
+                : 'Terisolasi: jurnal & absen bulan berjalan tidak mengubah gaji periode yang belum ditutup buku.'}
+            </span>
+          </div>
+
+          {isPeriodLocked && (
+            <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2">
+              <Lock size={14} className="shrink-0" />
+              <span>
+                Periode <b>{bulan}</b> sudah berstatus <b>Disetujui (Approved)</b>. Data periode ini dikunci agar nominal gaji tetap stabil; catatan jurnal baru di bulan berjalan otomatis masuk ke tab <b>{getFormattedPeriod(calendarPeriod)}</b>.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* TAMBAHAN: Kartu Statistik Ringkasan Absensi (INTERAKTIF) */}
       <div className="grid grid-cols-3 gap-1.5 sm:gap-4 md:gap-6 mb-3 sm:mb-5">
         <div onClick={() => setActiveFilter('all')} className={`cursor-pointer transition-all duration-300 hover:-translate-y-1 bg-white dark:bg-slate-800 p-2 sm:p-5 rounded-xl sm:rounded-2xl shadow-sm border ${activeFilter === 'all' ? 'border-blue-500 ring-2 sm:ring-4 ring-blue-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-blue-300'} flex flex-col justify-center relative overflow-hidden group`}>
@@ -1194,11 +1255,11 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
             <button
               type="button"
               onClick={handleOpenSyncModal}
-              disabled={readOnly}
+              disabled={isEditingDisabled}
               className="bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-600 hover:to-emerald-700 text-white px-2 py-1.5 rounded-lg transition-all shadow-sm flex items-center justify-center gap-1 font-bold text-[11px] sm:text-xs cursor-pointer hover:shadow-md disabled:opacity-55 disabled:cursor-not-allowed"
-              title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Tarik dan sinkronkan data keterlambatan langsung dari menu Presensi Guru & Staff'}
+              title={isPeriodLocked ? 'Periode sudah disahkan (Approved) — terkunci' : readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Tarik dan sinkronkan data keterlambatan langsung dari menu Presensi Guru & Staff'}
             >
-              {readOnly ? <Lock size={13} /> : <UserCheck size={14} />}
+              {isEditingDisabled ? <Lock size={13} /> : <UserCheck size={14} />}
               <span className="hidden sm:inline">Presensi</span>
               <span className="sm:hidden">Absen</span>
               {totalGuruTelatPresensi > 0 && (
@@ -1211,32 +1272,32 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
             {/* TAMBAHAN: Tombol Reset Bulan */}
             <button
               onClick={handleResetBulan}
-              disabled={readOnly}
+              disabled={isEditingDisabled}
               className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/50 hover:bg-red-100 dark:hover:bg-red-900/40 px-2 py-1.5 rounded-lg transition-colors shadow-sm flex items-center justify-center gap-1 font-bold text-[11px] sm:text-xs disabled:opacity-55 disabled:cursor-not-allowed"
-              title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Reset data absensi bulan baru'}
+              title={isPeriodLocked ? 'Periode sudah disahkan (Approved) — terkunci' : readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Reset data absensi periode terpilih'}
             >
-              {readOnly ? <Lock size={13} /> : <Trash2 size={14} />} <span>Reset</span>
+              {isEditingDisabled ? <Lock size={13} /> : <Trash2 size={14} />} <span>Reset</span>
             </button>
 
             {/* TAMBAHAN: Tombol Import Mesin Absen */}
             <input type="file" accept=".csv, .txt, .xls, .xlsx" ref={mesinInputRef} onChange={handleImportMesinAbsen} className="hidden" />
             <button
-              onClick={() => !readOnly && mesinInputRef.current?.click()}
-              disabled={readOnly}
+              onClick={() => !isEditingDisabled && mesinInputRef.current?.click()}
+              disabled={isEditingDisabled}
               className="bg-blue-50 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-600 px-2 py-1.5 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors shadow-sm flex items-center justify-center gap-1 font-bold text-blue-700 dark:text-blue-400 text-[11px] sm:text-xs disabled:opacity-55 disabled:cursor-not-allowed"
-              title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Impor file mesin absensi'}
+              title={isPeriodLocked ? 'Periode sudah disahkan (Approved) — terkunci' : readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Impor file mesin absensi'}
             >
-              {readOnly ? <Lock size={13} /> : <Fingerprint size={14} />} <span>Mesin</span>
+              {isEditingDisabled ? <Lock size={13} /> : <Fingerprint size={14} />} <span>Mesin</span>
             </button>
 
             <input type="file" accept=".csv, .xlsx, .xls" ref={fileInputRef} onChange={handleImportExcel} className="hidden" />
             <button
-              onClick={() => !readOnly && fileInputRef.current?.click()}
-              disabled={readOnly}
+              onClick={() => !isEditingDisabled && fileInputRef.current?.click()}
+              disabled={isEditingDisabled}
               className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 px-2 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-600 transition-colors shadow-sm flex items-center justify-center gap-1 font-bold text-slate-700 dark:text-slate-300 text-[11px] sm:text-xs disabled:opacity-55 disabled:cursor-not-allowed"
-              title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Impor Excel/CSV'}
+              title={isPeriodLocked ? 'Periode sudah disahkan (Approved) — terkunci' : readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Impor Excel/CSV'}
             >
-              {readOnly ? <Lock size={13} /> : <Upload size={14} />} <span>Impor</span>
+              {isEditingDisabled ? <Lock size={13} /> : <Upload size={14} />} <span>Impor</span>
             </button>
             <button
               onClick={handleExportExcel}
@@ -1252,13 +1313,14 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
         {/* FITUR BARU: Tampilan Kartu Mobile Rekap Absensi (< md) */}
         <div className="md:hidden space-y-2.5 p-2.5 sm:p-4 no-print">
           {filtered.map((t, idx) => {
-            const wajib = t.payroll?.jamMengajar?.wajib !== undefined && t.payroll?.jamMengajar?.wajib !== '' ? Number(t.payroll.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
-            const real = t.payroll?.jamMengajar?.realisasi || 0;
-            const jsjm = t.payroll?.jamMengajar?.jsjm || 0;
-            const jamPlus = t.payroll?.jamMengajar?.jamPlus || 0;
-            const tInsidentalJam = (t.payroll?.kegiatanInsidental || []).reduce((sum, item) => sum + (Number(item.jam) || 0), 0);
+            const periodData = getTeacherPeriodData(t, selectedPeriod, settings);
+            const wajib = periodData.jamMengajar?.wajib !== undefined && periodData.jamMengajar?.wajib !== '' ? Number(periodData.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
+            const real = periodData.jamMengajar?.realisasi || 0;
+            const jsjm = periodData.jamMengajar?.jsjm || 0;
+            const jamPlus = periodData.jamMengajar?.jamPlus || 0;
+            const tInsidentalJam = (periodData.kegiatanInsidental || []).reduce((sum, item) => sum + (Number(item.jam) || 0), 0);
             const selisih = (real + jsjm) - wajib + jamPlus + tInsidentalJam;
-            const telat = t.payroll?.disiplin?.telat || 0;
+            const telat = periodData.disiplin?.telat || 0;
             const tepatWaktu = Math.max(0, real - telat);
 
             const isUnderperforming = selisih < 0;
@@ -1278,11 +1340,11 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                   </div>
                   <button
                     onClick={() => handleOpenEdit(t)}
-                    disabled={readOnly}
+                    disabled={isEditingDisabled}
                     className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                    title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit Jam'}
+                    title={isPeriodLocked ? 'Periode sudah disahkan (Approved) — terkunci' : readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit Jam'}
                   >
-                    {readOnly ? <Lock size={13} /> : <Edit size={14} />} Edit Jam
+                    {isEditingDisabled ? <Lock size={13} /> : <Edit size={14} />} Edit Jam
                   </button>
                 </div>
 
@@ -1301,10 +1363,10 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         return (
                           <button
                             type="button"
-                            disabled={readOnly}
+                            disabled={isEditingDisabled}
                             onClick={() => handleInlineTelatChange(t.id, pLate)}
                             className="mt-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 px-2 py-0.5 rounded flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-55 disabled:cursor-not-allowed"
-                            title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Terapkan jumlah terlambat dari Presensi'}
+                            title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Terapkan jumlah terlambat dari Presensi'}
                           >
                             ⚡ Tarik Presensi ({pLate}x)
                           </button>
@@ -1349,20 +1411,21 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
             </thead>
             <tbody className="divide-y divide-slate-300 dark:divide-slate-600">
               {filtered.map((t, idx) => {
-                const wajib = t.payroll?.jamMengajar?.wajib !== undefined && t.payroll?.jamMengajar?.wajib !== '' ? Number(t.payroll.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
-                const real = t.payroll?.jamMengajar?.realisasi || 0;
-                const jsjm = t.payroll?.jamMengajar?.jsjm || 0;
-                const jamPlus = t.payroll?.jamMengajar?.jamPlus || 0;
+                const periodData = getTeacherPeriodData(t, selectedPeriod, settings);
+                const wajib = periodData.jamMengajar?.wajib !== undefined && periodData.jamMengajar?.wajib !== '' ? Number(periodData.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
+                const real = periodData.jamMengajar?.realisasi || 0;
+                const jsjm = periodData.jamMengajar?.jsjm || 0;
+                const jamPlus = periodData.jamMengajar?.jamPlus || 0;
 
                 // 🪄 TAMBALAN: Mengambil total jam insidental untuk dikalkulasikan
-                const tInsidentalJam = (t.payroll?.kegiatanInsidental || []).reduce((sum, item) => sum + (Number(item.jam) || 0), 0);
+                const tInsidentalJam = (periodData.kegiatanInsidental || []).reduce((sum, item) => sum + (Number(item.jam) || 0), 0);
 
                 const selisih = (real + jsjm) - wajib + jamPlus + tInsidentalJam;
-                const telat = t.payroll?.disiplin?.telat || 0;
+                const telat = periodData.disiplin?.telat || 0;
                 const tepatWaktu = Math.max(0, real - telat); // Total jam dikurangi telat
 
-                // Ambil data array 31 hari dari profil, atau buat simulasi jika belum ada
-                const dailyData = t.payroll?.jamMengajar?.harian || getDailyHours(real, t.id);
+                // Ambil data array 31 hari dari periode terpilih, atau simulasi jika belum ada
+                const dailyData = periodData.jamMengajar?.harian || getDailyHours(real, t.id);
 
                 // TAMBAHAN: Logika Penanda Visual (Row Highlight)
                 const isUnderperforming = selisih < 0;
@@ -1404,12 +1467,12 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                       <input
                         type="number"
                         min="0"
-                        disabled={readOnly}
-                        readOnly={readOnly}
-                        value={t.payroll?.jamMengajar?.jamPlus !== undefined ? t.payroll?.jamMengajar?.jamPlus : ''}
+                        disabled={isEditingDisabled}
+                        readOnly={isEditingDisabled}
+                        value={periodData.jamMengajar?.jamPlus !== undefined ? periodData.jamMengajar?.jamPlus : ''}
                         onChange={(e) => handleInlineJamPlusChange(t.id, e.target.value)}
                         className="w-12 p-1.5 text-center border border-emerald-300 dark:border-emerald-600 rounded-lg bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 font-bold focus:ring-2 focus:ring-emerald-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed"
-                        title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Tambahan Jam Mengajar'}
+                        title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Tambahan Jam Mengajar'}
                         placeholder="0"
                       />
                     </td>
@@ -1425,12 +1488,12 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                       <input
                         type="number"
                         min="0"
-                        disabled={readOnly}
-                        readOnly={readOnly}
-                        value={t.payroll?.jamMengajar?.wajib !== undefined ? t.payroll?.jamMengajar?.wajib : (t.status === 'Tetap' ? 60 : 0)}
+                        disabled={isEditingDisabled}
+                        readOnly={isEditingDisabled}
+                        value={periodData.jamMengajar?.wajib !== undefined ? periodData.jamMengajar?.wajib : (t.status === 'Tetap' ? 60 : 0)}
                         onChange={(e) => handleInlineWajibChange(t.id, e.target.value)}
                         className="w-14 p-1.5 text-center border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold focus:ring-2 focus:ring-blue-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed"
-                        title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit jumlah target wajib secara langsung'}
+                        title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Edit jumlah target wajib secara langsung'}
                         placeholder="0"
                       />
                     </td>
@@ -1438,12 +1501,12 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                       <input
                         type="number"
                         min="0"
-                        disabled={readOnly}
-                        readOnly={readOnly}
-                        value={t.payroll?.jamMengajar?.jsjm !== undefined ? t.payroll?.jamMengajar?.jsjm : ''}
+                        disabled={isEditingDisabled}
+                        readOnly={isEditingDisabled}
+                        value={periodData.jamMengajar?.jsjm !== undefined ? periodData.jamMengajar?.jsjm : ''}
                         onChange={(e) => handleInlineJsjmChange(t.id, e.target.value)}
                         className="w-14 p-1.5 text-center border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-400 font-bold focus:ring-2 focus:ring-purple-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed"
-                        title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Jabatan Setara Jam Mengajar'}
+                        title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Jabatan Setara Jam Mengajar'}
                         placeholder="0"
                       />
                     </td>
@@ -1455,28 +1518,28 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         <input
                           type="number"
                           min="0"
-                          disabled={readOnly}
-                          readOnly={readOnly}
-                          value={t.payroll?.disiplin?.telat !== undefined ? t.payroll?.disiplin?.telat : 0}
+                          disabled={isEditingDisabled}
+                          readOnly={isEditingDisabled}
+                          value={periodData.disiplin?.telat !== undefined ? periodData.disiplin?.telat : 0}
                           onChange={(e) => handleInlineTelatChange(t.id, e.target.value)}
                           className={`w-14 p-1.5 text-center border rounded-lg bg-white dark:bg-slate-800 font-bold focus:ring-2 focus:ring-red-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed ${isLateOften ? 'border-red-500 text-red-600 dark:text-red-400' : 'border-red-300 dark:border-red-700 text-red-600 dark:text-red-400'}`}
-                          title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit manual jumlah keterlambatan (dapat diubah bebas oleh Admin)'}
+                          title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Edit manual jumlah keterlambatan (dapat diubah bebas oleh Admin)'}
                           placeholder="0"
                         />
                         {(() => {
                           const pInfo = teacherPresensiMap[t.id];
                           const pLate = pInfo ? (syncMethod === 'hari' ? pInfo.uniqueDaysLate : pInfo.totalSessionsLate) : 0;
-                          const curLate = Number(t.payroll?.disiplin?.telat) || 0;
+                          const curLate = Number(periodData.disiplin?.telat) || 0;
 
                           if (pLate > 0) {
                             if (pLate !== curLate) {
                               return (
                                 <button
                                   type="button"
-                                  disabled={readOnly}
+                                  disabled={isEditingDisabled}
                                   onClick={() => handleInlineTelatChange(t.id, pLate)}
                                   className="text-[10px] text-amber-800 dark:text-amber-300 bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 px-1.5 py-0.5 rounded font-bold transition-colors cursor-pointer flex items-center gap-0.5 shadow-xs whitespace-nowrap disabled:opacity-55 disabled:cursor-not-allowed"
-                                  title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : `Presensi Guru mencatat ${pLate}x keterlambatan. Klik untuk langsung menerapkan nilai ini.`}
+                                  title={isEditingDisabled ? 'Terkunci pada periode ini' : `Presensi Guru mencatat ${pLate}x keterlambatan. Klik untuk langsung menerapkan nilai ini.`}
                                 >
                                   ⚡ Presensi: {pLate}x
                                 </button>
@@ -1505,11 +1568,11 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                     <td className={`p-2 text-center border border-slate-400 dark:border-slate-500 md:sticky md:right-0 z-10 shadow-[-1px_0_0_rgba(0,0,0,0.05)] no-print ${stickyBgClass}`}>
                       <button
                         onClick={() => handleOpenEdit(t)}
-                        disabled={readOnly}
+                        disabled={isEditingDisabled}
                         className="p-1.5 bg-white hover:bg-blue-50 text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/30 dark:text-blue-400 rounded-md transition-colors shadow-sm border border-slate-300 dark:border-slate-600 flex items-center justify-center mx-auto disabled:opacity-45 disabled:cursor-not-allowed"
-                        title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit Manual Jam & Telat'}
+                        title={isPeriodLocked ? 'Periode sudah disahkan (Approved) — terkunci' : readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit Manual Jam & Telat'}
                       >
-                        {readOnly ? <Lock size={15} /> : <Edit size={16} />}
+                        {isEditingDisabled ? <Lock size={15} /> : <Edit size={16} />}
                       </button>
                     </td>
                   </tr>

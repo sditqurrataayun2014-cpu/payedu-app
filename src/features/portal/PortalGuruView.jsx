@@ -25,7 +25,11 @@ import {
   DEFAULT_KELAS_KBM,
   DEFAULT_JAM_KBM,
   calculateJurnalSummary,
-  syncTeacherJurnalKbm
+  syncTeacherJurnalKbm,
+  getCurrentCalendarPeriod,
+  normalizePeriodKey,
+  getJurnalEntryPeriodKey,
+  getJurnalEntryIsoDate
 } from '../../utils/payrollUtils';
 
 import { getSesiTheme } from '../../utils/sesiTheme';
@@ -515,11 +519,20 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
     catatan: ''
   });
 
-  const jurnalSummary = useMemo(() => calculateJurnalSummary(myData), [myData]);
+  const activePayrollPeriod = normalizePeriodKey(settings?.payrollPeriod) || getCurrentCalendarPeriod();
+  const currentCalendarPeriod = todayIsoDate ? todayIsoDate.slice(0, 7) : getCurrentCalendarPeriod();
+  const [selectedJurnalPeriod, setSelectedJurnalPeriod] = useState(currentCalendarPeriod);
+  const isSelectedPeriodLocked = selectedJurnalPeriod === activePayrollPeriod && settings?.payrollStatus === 'Approved';
+
+  const jurnalSummary = useMemo(() => calculateJurnalSummary(myData, {
+    periodKey: selectedJurnalPeriod,
+    fallbackPeriod: activePayrollPeriod,
+    activePayrollPeriod
+  }), [myData, selectedJurnalPeriod, activePayrollPeriod]);
 
   const hasFilledTodayJurnal = useMemo(() => {
-    return (jurnalSummary.entries || []).some(j => j.tanggalStr === todayIsoDate || Number(j.tgl) === Number(todayIsoDate.split('-')[2]));
-  }, [jurnalSummary, todayIsoDate]);
+    return (myData?.payroll?.jurnalKbm || []).some(j => getJurnalEntryIsoDate(j, activePayrollPeriod) === todayIsoDate);
+  }, [myData, activePayrollPeriod, todayIsoDate]);
 
   useEffect(() => {
     if (!isJurnalModalOpen) return;
@@ -632,6 +645,12 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
 
   const handleSaveJurnalEntry = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
+    const entryPeriodKey = normalizePeriodKey(jurnalForm.tanggalStr) || currentCalendarPeriod;
+    if (entryPeriodKey === activePayrollPeriod && settings?.payrollStatus === 'Approved') {
+      await showAlert(`Periode ${getFormattedPeriod(activePayrollPeriod)} telah disahkan oleh Kepala Sekolah sehingga catatan pada bulan tersebut dikunci. Silakan pilih tanggal pada bulan berjalan (${getFormattedPeriod(currentCalendarPeriod)}).`);
+      return;
+    }
+
     setIsSavingJurnal(true);
 
     const dayNum = Number(jurnalForm.tanggalStr?.split('-')[2]) || jurnalForm.tgl || new Date().getDate();
@@ -657,6 +676,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
         if (item.id === jurnalForm.id) {
           return {
             ...item,
+            periodKey: entryPeriodKey,
+            tanggal: jurnalForm.tanggalStr,
             tanggalStr: jurnalForm.tanggalStr,
             tgl: dayNum,
             jamMasukKelas: mk,
@@ -680,6 +701,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
     } else {
       const newEntry = {
         id: generateUniqueId('jrn_'),
+        periodKey: entryPeriodKey,
+        tanggal: jurnalForm.tanggalStr,
         tanggalStr: jurnalForm.tanggalStr,
         tgl: dayNum,
         jamMasukKelas: mk,
@@ -702,16 +725,20 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
 
     updatedEntries.sort((a, b) => (Number(b.tgl) || 0) - (Number(a.tgl) || 0));
 
-    const updatedTeacher = syncTeacherJurnalKbm(myData, updatedEntries);
+    const updatedTeacher = syncTeacherJurnalKbm(myData, updatedEntries, undefined, {
+      targetPeriod: entryPeriodKey,
+      payrollPeriod: activePayrollPeriod
+    });
     const updatedTeachers = teachers.map(t => t.id === myData.id ? updatedTeacher : t);
 
     setTeachers(updatedTeachers);
     safeStorageSet('payedu_teachers', updatedTeachers);
+    setSelectedJurnalPeriod(entryPeriodKey);
 
     try {
       await pushToSupabase('SAVE_TEACHERS', updatedTeachers);
       const totalHours = totalKbm + totalPiket + rp;
-      saveAuditLog?.(myData.name, 'Catat Jurnal KBM', `Tgl ${dayNum}`, `${totalHours} JPL`);
+      saveAuditLog?.(myData.name, 'Catat Jurnal KBM', `Tgl ${dayNum} (${getFormattedPeriod(entryPeriodKey)})`, `${totalHours} JPL`);
     } catch (err) {
       console.warn('[Jurnal KBM] Cloud sync warning:', err);
     } finally {
@@ -721,11 +748,21 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
   };
 
   const handleDeleteJurnalEntry = async (entryId) => {
-    if (!(await showConfirm('Hapus entri jurnal mengajar ini? Akumulasi jam akan otomatis dikurangi.'))) return;
     const existingEntries = Array.isArray(myData.payroll?.jurnalKbm) ? myData.payroll.jurnalKbm : [];
+    const targetEntry = existingEntries.find(e => e.id === entryId);
+    const entryPeriodKey = getJurnalEntryPeriodKey(targetEntry, activePayrollPeriod) || selectedJurnalPeriod;
+    if (entryPeriodKey === activePayrollPeriod && settings?.payrollStatus === 'Approved') {
+      await showAlert(`Periode ${getFormattedPeriod(activePayrollPeriod)} telah disahkan oleh Kepala Sekolah sehingga catatan pada bulan tersebut tidak dapat dihapus.`);
+      return;
+    }
+
+    if (!(await showConfirm('Hapus entri jurnal mengajar ini? Akumulasi jam akan otomatis dikurangi.'))) return;
     const updatedEntries = existingEntries.filter(e => e.id !== entryId);
 
-    const updatedTeacher = syncTeacherJurnalKbm(myData, updatedEntries);
+    const updatedTeacher = syncTeacherJurnalKbm(myData, updatedEntries, undefined, {
+      targetPeriod: entryPeriodKey,
+      payrollPeriod: activePayrollPeriod
+    });
     const updatedTeachers = teachers.map(t => t.id === myData.id ? updatedTeacher : t);
 
     setTeachers(updatedTeachers);
@@ -1970,11 +2007,18 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                         <BookOpen size={24} />
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
                             Jurnal KBM Harian
                           </span>
-                          <span className="text-[10px] font-semibold text-indigo-200/80">Periode {bulan}</span>
+                          <span className="text-[10px] font-semibold text-indigo-200/80">
+                            Periode {getFormattedPeriod(selectedJurnalPeriod)}
+                          </span>
+                          {isSelectedPeriodLocked && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                              <Lock size={10} /> Disahkan (Terkunci)
+                            </span>
+                          )}
                         </div>
                         <h3 className="text-sm sm:text-lg font-black tracking-tight mt-0.5">
                           Akumulasi Beban Kerja &amp; Mengajar
@@ -1983,13 +2027,47 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                     </div>
 
                     <button
-                      onClick={() => handleOpenJurnalModal()}
+                      onClick={() => handleOpenJurnalModal(null, todayIsoDate)}
                       className="bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-600 hover:from-blue-600 hover:via-indigo-600 hover:to-violet-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-lg shadow-indigo-500/30 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer border border-white/30"
                     >
                       <Plus size={16} strokeWidth={3} />
                       <span>Catat Jam Kegiatan / KBM</span>
                     </button>
                   </div>
+
+                  {activePayrollPeriod !== currentCalendarPeriod && (
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pt-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                          { key: currentCalendarPeriod, tag: 'Bulan Berjalan' },
+                          { key: activePayrollPeriod, tag: settings?.payrollStatus === 'Approved' ? 'Disahkan' : 'Periode Gaji' }
+                        ].map(item => {
+                          const isSel = selectedJurnalPeriod === item.key;
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => setSelectedJurnalPeriod(item.key)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${isSel
+                                ? 'bg-white text-indigo-900 border-white shadow-sm'
+                                : 'bg-white/10 hover:bg-white/20 text-indigo-100 border-white/20'
+                                }`}
+                            >
+                              <span>{getFormattedPeriod(item.key)}</span>
+                              <span className={`text-[9px] px-1.5 py-0.2 rounded font-extrabold ${isSel ? 'bg-indigo-100 text-indigo-700' : 'bg-white/15 text-indigo-100'}`}>
+                                {item.tag}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {isSelectedPeriodLocked && (
+                        <span className="text-[10px] text-amber-200/90 font-medium">
+                          Catatan {getFormattedPeriod(activePayrollPeriod)} terkunci; input tanggal baru masuk ke {getFormattedPeriod(currentCalendarPeriod)}.
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {/* 4 Pilar Jam Beban Kerja */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5 pt-4 relative z-10">
@@ -2053,7 +2131,7 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                   <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 bg-slate-50/80 dark:bg-slate-900/40 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between">
                     <h4 className="font-bold text-slate-800 dark:text-slate-200 text-xs sm:text-sm flex items-center gap-2">
                       <BookOpen size={16} className="text-indigo-500" />
-                      <span>Daftar Entri Jurnal Mengajar Bulan Ini</span>
+                      <span>Daftar Entri Jurnal — {getFormattedPeriod(selectedJurnalPeriod)}</span>
                     </h4>
                     <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
                       {(jurnalSummary.entries || []).length} Catatan
@@ -2138,20 +2216,31 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                                 <span className="text-[9px] text-slate-400">{entri.tanggalStr || `Tanggal ${entri.tgl}`}</span>
                               </div>
                               <div className="flex items-center gap-1">
-                                <button
-                                  onClick={() => handleOpenJurnalModal(entri)}
-                                  className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors cursor-pointer"
-                                  title="Edit Entri Jurnal"
-                                >
-                                  <Edit size={15} />
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteJurnalEntry(entri.id)}
-                                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors cursor-pointer"
-                                  title="Hapus Entri Jurnal"
-                                >
-                                  <Trash2 size={15} />
-                                </button>
+                                {isSelectedPeriodLocked ? (
+                                  <span
+                                    className="p-1.5 text-amber-500 bg-amber-50 dark:bg-amber-900/20 rounded-lg border border-amber-200 dark:border-amber-800/40"
+                                    title="Periode sudah disahkan (terkunci)"
+                                  >
+                                    <Lock size={14} />
+                                  </span>
+                                ) : (
+                                  <>
+                                    <button
+                                      onClick={() => handleOpenJurnalModal(entri)}
+                                      className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors cursor-pointer"
+                                      title="Edit Entri Jurnal"
+                                    >
+                                      <Edit size={15} />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteJurnalEntry(entri.id)}
+                                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors cursor-pointer"
+                                      title="Hapus Entri Jurnal"
+                                    >
+                                      <Trash2 size={15} />
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -2160,10 +2249,12 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                     </div>
                   ) : (
                     <div className="p-6 text-center text-slate-500 dark:text-slate-400 text-xs space-y-2">
-                      <p className="font-semibold text-slate-600 dark:text-slate-300">Belum ada catatan jurnal mengajar di bulan ini.</p>
+                      <p className="font-semibold text-slate-600 dark:text-slate-300">
+                        Belum ada catatan jurnal mengajar pada periode {getFormattedPeriod(selectedJurnalPeriod)}.
+                      </p>
                       <p className="text-[11px] text-slate-400">Klik tombol di bawah ini untuk mencatat jam mengajar, piket, atau rapat hari ini.</p>
                       <button
-                        onClick={() => handleOpenJurnalModal()}
+                        onClick={() => handleOpenJurnalModal(null, todayIsoDate)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 font-bold rounded-xl border border-indigo-200 dark:border-indigo-800 text-xs hover:bg-indigo-100 transition-colors cursor-pointer"
                       >
                         <Plus size={14} />
@@ -3581,7 +3672,13 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                     }}
                     className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 text-xs"
                   />
-                  <span className="text-[9px] text-slate-400 block mt-0.5">*Bisa pilih hari ini atau kemarin</span>
+                  {normalizePeriodKey(jurnalForm.tanggalStr) === activePayrollPeriod && settings?.payrollStatus === 'Approved' ? (
+                    <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold block mt-0.5">
+                      ⚠️ Periode {getFormattedPeriod(activePayrollPeriod)} sudah disahkan &amp; terkunci. Pilih tanggal di {getFormattedPeriod(currentCalendarPeriod)}.
+                    </span>
+                  ) : (
+                    <span className="text-[9px] text-slate-400 block mt-0.5">*Bisa pilih hari ini atau kemarin</span>
+                  )}
                 </div>
               </div>
 

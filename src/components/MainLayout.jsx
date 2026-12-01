@@ -334,7 +334,7 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
           />
         );
       case 'rekapabsensi': return <RekapAbsensiView teachers={teachers} setTeachers={safeSetTeachers} externalFilter={absensiFilter} setExternalFilter={setAbsensiFilter} settings={settings} presensiGuru={presensiGuru} saveAuditLog={safeSaveAuditLog} user={user} isReadOnly={isReadOnly} />;
-      case 'jadwal': return <JadwalMengajarView teachers={teachers} setTeachers={safeSetTeachers} settings={settings} user={user} isReadOnly={isReadOnly} />;
+      case 'jadwal': return <JadwalMengajarView teachers={teachers} setTeachers={safeSetTeachers} settings={settings} archives={archives} user={user} isReadOnly={isReadOnly} />;
       case 'gaji': return <GajiView teachers={teachers} setTeachers={safeSetTeachers} externalSelectedId={selectedGajiId} setExternalSelectedId={setSelectedGajiId} externalSelectedTab={selectedGajiTab} setExternalSelectedTab={setSelectedGajiTab} settings={settings} user={user} saveAuditLog={safeSaveAuditLog} isReadOnly={isReadOnly} />;
       case 'pinjaman': return <RekapPinjamanView teachers={teachers} setTeachers={safeSetTeachers} onEditGaji={navigateToGaji} settings={settings} user={user} isReadOnly={isReadOnly} />;
       case 'rekap': return <RekapGajiView teachers={teachers} setTeachers={safeSetTeachers} onEditGaji={navigateToGaji} settings={settings} setSettings={safeSetSettings} archives={archives} setArchives={safeSetArchives} saveAuditLog={safeSaveAuditLog} onOpenAuditLog={handleOpenAuditLog} user={user} isReadOnly={isReadOnly} />;

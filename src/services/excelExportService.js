@@ -1,5 +1,13 @@
 import * as XLSX from 'xlsx';
-import { calculatePayroll, isTeacherActive, getFormattedPeriod } from '../utils/payrollUtils';
+import {
+  calculatePayroll,
+  isTeacherActive,
+  getFormattedPeriod,
+  normalizePeriodKey,
+  getJurnalEntriesForPeriod,
+  calculateJurnalSummary,
+  getTeacherPeriodData
+} from '../utils/payrollUtils';
 
 /**
  * Trigger pengunduhan file dari binary buffer di browser
@@ -478,11 +486,13 @@ export const exportTeachingHoursToExcel = ({
   teachers = [], 
   settings = {}, 
   presensiGuru = [],
-  bulan = '', 
+  bulan = '',
+  periodKey = '',
   filename = '' 
 }) => {
   const schoolName = settings?.schoolName || 'SD IT Qurrata A\'yun Kandis';
-  const formattedPeriode = bulan || getFormattedPeriod(settings?.payrollPeriod);
+  const resolvedPeriodKey = normalizePeriodKey(periodKey) || normalizePeriodKey(settings?.payrollPeriod);
+  const formattedPeriode = bulan || getFormattedPeriod(resolvedPeriodKey || settings?.payrollPeriod);
   const finalFilename = filename || `Rekap_Absen_Mengajar_${schoolName.replace(/[^a-zA-Z0-9]/g, '_')}_${String(formattedPeriode).replace(/\s+/g, '_')}.xlsx`;
 
   const daysHeaders = Array.from({ length: 31 }, (_, i) => `Tgl ${i + 1}`);
@@ -518,13 +528,17 @@ export const exportTeachingHoursToExcel = ({
   let sumTepatWaktu = 0;
 
   teachers.forEach((t, idx) => {
-    const p = t.payroll || {};
-    const wajib = p.jamMengajar?.wajib !== undefined && p.jamMengajar?.wajib !== '' ? Number(p.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
-    const real = Number(p.jamMengajar?.realisasi) || 0;
-    const jsjm = Number(p.jamMengajar?.jsjm) || 0;
-    const jamPlus = Number(p.jamMengajar?.jamPlus) || 0;
+    const periodData = resolvedPeriodKey
+      ? getTeacherPeriodData(t, resolvedPeriodKey, settings)
+      : { jamMengajar: t.payroll?.jamMengajar || {}, disiplin: t.payroll?.disiplin || {} };
+    const jamObj = periodData.jamMengajar || {};
+    const dispObj = periodData.disiplin || {};
+    const wajib = jamObj.wajib !== undefined && jamObj.wajib !== '' ? Number(jamObj.wajib) : (t.status === 'Tetap' ? 60 : 0);
+    const real = Number(jamObj.realisasi) || 0;
+    const jsjm = Number(jamObj.jsjm) || 0;
+    const jamPlus = Number(jamObj.jamPlus) || 0;
     const selisih = (real + jsjm) - wajib + jamPlus;
-    const telat = Number(p.disiplin?.telat) || 0;
+    const telat = Number(dispObj.telat) || 0;
     const tepatWaktu = Math.max(0, real - telat);
 
     sumRealisasi += real;
@@ -534,7 +548,7 @@ export const exportTeachingHoursToExcel = ({
     sumTelat += telat;
     sumTepatWaktu += tepatWaktu;
 
-    const dailyData = p.jamMengajar?.harian || Array(31).fill('');
+    const dailyData = jamObj.harian || Array(31).fill('');
     const dailyCells = Array.from({ length: 31 }, (_, i) => dailyData[i] || '-');
 
     sheet1Rows.push([
@@ -593,8 +607,14 @@ export const exportTeachingHoursToExcel = ({
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws1, 'Jam Mengajar 31 Hari');
 
-  // Jika ada log presensi guru, sertakan Sheet 2
-  if (Array.isArray(presensiGuru) && presensiGuru.length > 0) {
+  // Jika ada log presensi guru pada periode ini, sertakan Sheet 2
+  const filteredPresensi = Array.isArray(presensiGuru)
+    ? (resolvedPeriodKey
+        ? presensiGuru.filter(rec => String(rec?.date || rec?.tanggal || '').startsWith(resolvedPeriodKey))
+        : presensiGuru)
+    : [];
+
+  if (filteredPresensi.length > 0) {
     const sheet2Rows = [
       [schoolName.toUpperCase()],
       ['LOG PRESENSI FINGERPRINT / GPS GURU'],
@@ -603,7 +623,7 @@ export const exportTeachingHoursToExcel = ({
       ['No', 'Tanggal', 'Sesi', 'NIPY', 'Nama Guru', 'Status', 'Jam Masuk', 'Jam Pulang', 'Keterlambatan (Menit)', 'Lokasi', 'Catatan']
     ];
 
-    presensiGuru.slice(0, 1000).forEach((rec, idx) => {
+    filteredPresensi.slice(0, 1000).forEach((rec, idx) => {
       sheet2Rows.push([
         idx + 1,
         rec.tanggal || rec.date || '-',
@@ -613,7 +633,7 @@ export const exportTeachingHoursToExcel = ({
         rec.status || 'Hadir',
         rec.jamMasuk || rec.timeIn || '-',
         rec.jamPulang || rec.timeOut || '-',
-        Number(rec.telatMenit) || 0,
+        Number(rec.terlambatMenit ?? rec.telatMenit) || 0,
         rec.lokasiNama || 'Sekolah',
         rec.keterangan || '-'
       ]);
@@ -928,10 +948,18 @@ export const exportJurnalKbmToExcel = ({
   teachers = [],
   settings = {},
   bulan = '',
+  periodKey = '',
+  activePayrollPeriod = '',
+  archives = [],
   filename = ''
 }) => {
   const schoolName = settings?.schoolName || 'SD IT Qurrata A\'yun Kandis';
-  const formattedPeriode = bulan || getFormattedPeriod(settings?.payrollPeriod);
+  const activeKey = normalizePeriodKey(activePayrollPeriod) || normalizePeriodKey(settings?.payrollPeriod);
+  const resolvedPeriodKey = normalizePeriodKey(periodKey) || activeKey;
+  const formattedPeriode = bulan || getFormattedPeriod(resolvedPeriodKey || settings?.payrollPeriod);
+  const matchedArchive = (resolvedPeriodKey && resolvedPeriodKey !== activeKey)
+    ? (archives || []).find(a => normalizePeriodKey(a?.periode || a?.period) === resolvedPeriodKey) || null
+    : null;
   const defaultFilename = filename || `Rekap_Jurnal_KBM_${schoolName.replace(/[^a-zA-Z0-9]/g, '_')}_${String(formattedPeriode).replace(/\s+/g, '_')}.xlsx`;
 
   const aoa = [
@@ -964,63 +992,93 @@ export const exportJurnalKbmToExcel = ({
 
   let totalMasukKelasAll = 0;
   let totalHalaqohAll = 0;
+  let totalMuhadatsahCountAll = 0;
+  let totalMuhadatsahJamAll = 0;
   let totalKbmAll = 0;
   let totalPiketKantorAll = 0;
   let totalPiketSholatAll = 0;
   let totalPiketAll = 0;
   let totalRapatAll = 0;
+  let totalEskulAll = 0;
   let totalSaldoAll = 0;
   let grandTotalAll = 0;
 
   const activeTeachers = teachers.filter(isTeacherActive);
 
   activeTeachers.forEach((t, idx) => {
-    const p = t.payroll || {};
-    const jList = Array.isArray(p.jurnalKbm) ? p.jurnalKbm : [];
+    const periodEntries = getJurnalEntriesForPeriod(t, resolvedPeriodKey, activeKey);
+    const hasSnapshot = Boolean(resolvedPeriodKey && t.payroll?.periodSnapshots?.[resolvedPeriodKey]);
 
-    let masukKelas = 0;
-    let halaqoh = 0;
-    let muhadatsahCount = 0;
-    let piketKantor = 0;
-    let piketSholat = 0;
-    let rapat = 0;
-    let eskul = 0;
+    let summary = null;
+    let isArchiveOnly = false;
+    let archTeacher = null;
 
-    jList.forEach(j => {
-      if (j.hasMuhadatsah || j.muhadatsah) muhadatsahCount++;
-      const mk = Number(j.jamMasukKelas);
-      const hq = Number(j.jamHalaqoh);
-      const pk = Number(j.jamPiketKantor);
-      const ps = Number(j.jamPiketSholat);
-      const rp = Number(j.jamRapat) || 0;
-      const es = Number(j.jamEskul) || 0;
+    if (periodEntries.length === 0 && matchedArchive && !hasSnapshot) {
+      archTeacher = (matchedArchive.dataGuru || []).find(g =>
+        String(g.id) === String(t.id) ||
+        (g.name && t.name && g.name.trim().toLowerCase() === t.name.trim().toLowerCase())
+      ) || null;
+      if (archTeacher?.payroll?.jurnalSummary) {
+        summary = archTeacher.payroll.jurnalSummary;
+        isArchiveOnly = true;
+      } else if (archTeacher) {
+        const archReal = Number(archTeacher.payroll?.jamMengajar?.realisasi) || 0;
+        const archSaldo = Number(archTeacher.payroll?.jamMengajar?.saldoAwalJam) || 0;
+        summary = {
+          entriesCount: 0,
+          jamMasukKelas: archReal,
+          jamHalaqoh: 0,
+          muhadatsahCount: 0,
+          jamMuhadatsah: 0,
+          jamKbm: archReal,
+          jamPiketKantor: 0,
+          jamPiketSholat: 0,
+          jamPiket: 0,
+          jamRapat: 0,
+          jamEskul: 0,
+          saldoAwal: archSaldo,
+          totalAkumulasi: archReal
+        };
+        isArchiveOnly = true;
+      }
+    }
 
-      const hasDetailedKbm = !isNaN(mk) || !isNaN(hq);
-      const actualMk = !isNaN(mk) ? mk : (Number(j.jamKbm) || 0);
-      const actualHq = !isNaN(hq) ? hq : 0;
+    if (!summary) {
+      summary = calculateJurnalSummary(t, {
+        periodKey: resolvedPeriodKey,
+        fallbackPeriod: activeKey,
+        activePayrollPeriod: activeKey
+      });
+    }
 
-      const hasDetailedPiket = !isNaN(pk) || !isNaN(ps);
-      const actualPk = !isNaN(pk) ? pk : (Number(j.jamPiket) || 0);
-      const actualPs = !isNaN(ps) ? ps : 0;
+    const periodData = getTeacherPeriodData(t, resolvedPeriodKey, settings);
+    const jamObj = (isArchiveOnly && archTeacher?.payroll?.jamMengajar)
+      ? archTeacher.payroll.jamMengajar
+      : (periodData.jamMengajar || {});
 
-      masukKelas += actualMk;
-      halaqoh += actualHq;
-      piketKantor += actualPk;
-      piketSholat += actualPs;
-      rapat += rp;
-      eskul += es;
-    });
-
-    const jamMuhadatsah = Math.round((muhadatsahCount * 15) / 35);
-    const kbm = masukKelas + halaqoh + jamMuhadatsah;
-    const piket = piketKantor + piketSholat;
-    const saldo = Number(p.jamMengajar?.saldoAwalJam) || 0;
-    const totalRealisasi = Number(p.jamMengajar?.realisasi) || (kbm + piket + rapat + eskul + saldo);
-    const wajib = p.jamMengajar?.wajib !== undefined && p.jamMengajar?.wajib !== '' ? Number(p.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
+    const masukKelas = Number(summary.jamMasukKelas) || 0;
+    const halaqoh = Number(summary.jamHalaqoh) || 0;
+    const muhadatsahCount = Number(summary.muhadatsahCount) || 0;
+    const jamMuhadatsah = Number(summary.jamMuhadatsah) || 0;
+    const kbm = Number(summary.jamKbm) || 0;
+    const piketKantor = Number(summary.jamPiketKantor) || 0;
+    const piketSholat = Number(summary.jamPiketSholat) || 0;
+    const piket = Number(summary.jamPiket) || 0;
+    const rapat = Number(summary.jamRapat) || 0;
+    const eskul = Number(summary.jamEskul) || 0;
+    const saldo = Number(summary.saldoAwal) || Number(jamObj.saldoAwalJam) || 0;
+    const totalRealisasi = isArchiveOnly
+      ? (Number(summary.totalAkumulasi) || Number(jamObj.realisasi) || (kbm + piket + rapat + eskul + saldo))
+      : (Number(jamObj.realisasi) || Number(summary.totalAkumulasi) || (kbm + piket + rapat + eskul + saldo));
+    const wajib = jamObj.wajib !== undefined && jamObj.wajib !== ''
+      ? Number(jamObj.wajib)
+      : (t.status === 'Tetap' ? 60 : 0);
     const selisih = totalRealisasi - wajib;
 
     totalMasukKelasAll += masukKelas;
     totalHalaqohAll += halaqoh;
+    totalMuhadatsahCountAll += muhadatsahCount;
+    totalMuhadatsahJamAll += jamMuhadatsah;
     totalKbmAll += kbm;
     totalPiketKantorAll += piketKantor;
     totalPiketSholatAll += piketSholat;
@@ -1030,7 +1088,12 @@ export const exportJurnalKbmToExcel = ({
     totalSaldoAll += saldo;
     grandTotalAll += totalRealisasi;
 
-    const statusKepatuhan = jList.length > 0 ? `${jList.length} entri tercatat` : (saldo > 0 ? 'Saldo Awal Tersedia' : 'Belum Ada Jurnal');
+    const entriesTotal = periodEntries.length || Number(summary.entriesCount) || 0;
+    const statusKepatuhan = entriesTotal > 0
+      ? `${entriesTotal} entri tercatat`
+      : (isArchiveOnly && totalRealisasi > 0
+          ? 'Terekam di Arsip Periode'
+          : (saldo > 0 ? 'Saldo Awal Tersedia' : 'Belum Ada Jurnal'));
 
     aoa.push([
       idx + 1,
@@ -1054,7 +1117,7 @@ export const exportJurnalKbmToExcel = ({
     ]);
   });
 
-  // Baris Total
+  // Baris Total (18 kolom selaras dengan header)
   aoa.push([
     'TOTAL KESELURUHAN',
     '',
@@ -1062,6 +1125,7 @@ export const exportJurnalKbmToExcel = ({
     '',
     totalMasukKelasAll,
     totalHalaqohAll,
+    totalMuhadatsahCountAll > 0 ? `${totalMuhadatsahCountAll}x (${totalMuhadatsahJamAll} JPL)` : '-',
     totalKbmAll,
     totalPiketKantorAll,
     totalPiketSholatAll,

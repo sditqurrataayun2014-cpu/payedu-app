@@ -90,6 +90,101 @@ export const getLocalIsoDate = (d = new Date()) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+export const getCurrentCalendarPeriod = () => {
+  try {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
+  } catch {
+    return getLocalIsoDate().slice(0, 7);
+  }
+};
+
+export const normalizePeriodKey = (input) => {
+  if (!input) return '';
+  if (input instanceof Date && !isNaN(input.getTime())) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${input.getFullYear()}-${pad(input.getMonth() + 1)}`;
+  }
+
+  const str = String(input).trim();
+  if (!str) return '';
+
+  // 1. Format YYYY-MM or YYYY-MM-DD or YYYY/MM/DD or ISO timestamp
+  const ymdMatch = str.match(/^(\d{4})[-/](\d{1,2})(?:[-/T].*)?$/);
+  if (ymdMatch) {
+    const year = parseInt(ymdMatch[1], 10);
+    const month = parseInt(ymdMatch[2], 10);
+    if (year >= 2000 && month >= 1 && month <= 12) {
+      return `${year}-${String(month).padStart(2, '0')}`;
+    }
+  }
+
+  // 2. Format MM-YYYY or MM/YYYY
+  const myMatch = str.match(/^(\d{1,2})[-/](\d{4})$/);
+  if (myMatch) {
+    const month = parseInt(myMatch[1], 10);
+    const year = parseInt(myMatch[2], 10);
+    if (year >= 2000 && month >= 1 && month <= 12) {
+      return `${year}-${String(month).padStart(2, '0')}`;
+    }
+  }
+
+  // 3. Format "November 2026" or "20 November 2026"
+  const textMatch = str.match(/(?:\d{1,2}\s+)?([a-zA-Z]+)\s+(\d{4})/);
+  if (textMatch) {
+    const mIdx = MONTH_INDEX_MAP[textMatch[1].toLowerCase()];
+    const year = parseInt(textMatch[2], 10);
+    if (mIdx !== undefined && year >= 2000) {
+      return `${year}-${String(mIdx + 1).padStart(2, '0')}`;
+    }
+  }
+
+  return '';
+};
+
+export const getJurnalEntryPeriodKey = (entry, fallbackPeriod = '') => {
+  if (!entry) return normalizePeriodKey(fallbackPeriod);
+  return (
+    normalizePeriodKey(entry.periodKey) ||
+    normalizePeriodKey(entry.tanggal) ||
+    normalizePeriodKey(entry.tanggalStr) ||
+    normalizePeriodKey(entry.createdAt) ||
+    normalizePeriodKey(fallbackPeriod)
+  );
+};
+
+export const getJurnalEntryIsoDate = (entry, fallbackPeriod = '') => {
+  if (!entry) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  for (const cand of [entry.tanggal, entry.tanggalStr]) {
+    if (!cand) continue;
+    const str = String(cand).trim();
+    const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${pad(isoMatch[2])}-${pad(isoMatch[3])}`;
+    }
+    const textDayMatch = str.match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})/);
+    if (textDayMatch) {
+      const mIdx = MONTH_INDEX_MAP[textDayMatch[2].toLowerCase()];
+      if (mIdx !== undefined) {
+        return `${textDayMatch[3]}-${pad(mIdx + 1)}-${pad(textDayMatch[1])}`;
+      }
+    }
+  }
+  const period = getJurnalEntryPeriodKey(entry, fallbackPeriod);
+  const dayNum = Number(entry.tgl);
+  if (period && dayNum >= 1 && dayNum <= 31) {
+    return `${period}-${pad(dayNum)}`;
+  }
+  return '';
+};
+
+export const getJurnalEntriesForPeriod = (teacher, periodKey, fallbackPeriod = '') => {
+  const entries = Array.isArray(teacher?.payroll?.jurnalKbm) ? teacher.payroll.jurnalKbm : [];
+  const normTarget = normalizePeriodKey(periodKey);
+  if (!normTarget) return entries;
+  return entries.filter(e => getJurnalEntryPeriodKey(e, fallbackPeriod) === normTarget);
+};
+
 export const formatRp = (angka) => {
   const num = Number(angka) || 0;
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num);
@@ -802,9 +897,15 @@ export const DEFAULT_JAM_KBM = [
  * 🧮 HELPER RINGKASAN JURNAL KBM & BEBAN KERJA GURU
  * Mengakumulasikan jam masuk kelas/mapel, halaqoh, piket kantor, piket sholat, rapat, dan saldo awal transisi
  */
-export const calculateJurnalSummary = (teacher) => {
+export const calculateJurnalSummary = (teacher, options = {}) => {
   const p = teacher?.payroll || {};
-  const entries = Array.isArray(p.jurnalKbm) ? p.jurnalKbm : [];
+  const normPeriod = normalizePeriodKey(options?.periodKey);
+  const fallbackPeriod = normalizePeriodKey(options?.fallbackPeriod || '');
+  const activePeriod = normalizePeriodKey(options?.activePayrollPeriod || options?.fallbackPeriod || '');
+
+  const entries = normPeriod
+    ? getJurnalEntriesForPeriod(teacher, normPeriod, fallbackPeriod)
+    : (Array.isArray(p.jurnalKbm) ? p.jurnalKbm : []);
 
   let jamMasukKelas = 0;
   let jamHalaqoh = 0;
@@ -858,11 +959,17 @@ export const calculateJurnalSummary = (teacher) => {
   // Total jam KBM (meleburkan Masuk Kelas + Halaqoh + Konversi Muhadatsah ke Card 1)
   const totalJamKbm = jamKbm + jamMuhadatsah;
 
-  const saldoAwal = Number(p.jamMengajar?.saldoAwalJam) || 0;
+  const snapshotJam = normPeriod ? p.periodSnapshots?.[normPeriod]?.jamMengajar : undefined;
+  const saldoAwal = snapshotJam !== undefined
+    ? (Number(snapshotJam.saldoAwalJam) || 0)
+    : ((!normPeriod || !activePeriod || normPeriod === activePeriod)
+        ? (Number(p.jamMengajar?.saldoAwalJam) || 0)
+        : 0);
   const totalAkumulasi = totalJamKbm + jamPiket + jamRapat + jamEskul + saldoAwal;
-  
+
   return {
     entries,
+    entriesCount: entries.length,
     jamMasukKelas,
     jamHalaqoh,
     muhadatsahCount,
@@ -876,61 +983,39 @@ export const calculateJurnalSummary = (teacher) => {
     jamRapat,
     jamEskul,
     saldoAwal,
+    saldoAwalKet: snapshotJam?.saldoAwalKet || ((!normPeriod || !activePeriod || normPeriod === activePeriod) ? (p.jamMengajar?.saldoAwalKet || '') : ''),
     totalAkumulasi
   };
 };
 
 /**
- * 🔄 HELPER SINKRONISASI JURNAL KBM KE HARIAN & REALISASI GAJI
- * Menghitung ulang matriks harian (Tgl 1 - 31) dan total realisasi jam secara otomatis
+ * Helper internal: menghitung matriks harian & realisasi dari daftar entri jurnal untuk 1 periode
  */
-export const syncTeacherJurnalKbm = (teacher, newJurnalList, saldoAwalOverride) => {
-  if (!teacher) return teacher;
-  const p = teacher.payroll || {};
-  const jamMengajar = p.jamMengajar || {};
-  const saldoAwal = saldoAwalOverride !== undefined 
-    ? (Number(saldoAwalOverride) || 0) 
-    : (Number(jamMengajar.saldoAwalJam) || 0);
+const computeJurnalPeriodMetrics = (periodEntries, baseHarianInput, baseRealisasiInput, saldoAwal, existingHarian = []) => {
+  const baseHarian = Array.isArray(baseHarianInput) && baseHarianInput.length === 31
+    ? [...baseHarianInput]
+    : Array(31).fill('');
+  const baseRealisasi = Number(baseRealisasiInput) || 0;
 
-  const entries = Array.isArray(newJurnalList) ? newJurnalList : [];
-
-  // Snapshot Baseline Jam Mengajar: simpan jam asli pra-jurnal agar tidak pernah hilang
-  const baseRealisasi = jamMengajar.baseRealisasi !== undefined 
-    ? Number(jamMengajar.baseRealisasi) 
-    : (Number(jamMengajar.realisasi) || 0);
-
-  const baseHarian = Array.isArray(jamMengajar.baseHarian) && jamMengajar.baseHarian.length === 31
-    ? [...jamMengajar.baseHarian]
-    : (Array.isArray(jamMengajar.harian) && jamMengajar.harian.length === 31
-        ? [...jamMengajar.harian]
-        : Array(31).fill(''));
-
-  // JIKA JURNAL KOSONG (misal entri uji coba dihapus semua) & TIDAK ADA SALDO AWAL:
-  // Kembalikan ke baseline asli yang aman, jangan sampai menjadi 0 / kosong!
-  if (entries.length === 0 && saldoAwal === 0) {
+  if (periodEntries.length === 0 && saldoAwal === 0) {
+    const cleanHarian = baseHarian.map((val, idx) => {
+      const ext = String(existingHarian?.[idx] || '').toUpperCase();
+      if (['S', 'I', 'A', 'C'].includes(ext) && !val) return ext;
+      return val;
+    });
     return {
-      ...teacher,
-      payroll: {
-        ...p,
-        jurnalKbm: [],
-        jamMengajar: {
-          ...jamMengajar,
-          baseRealisasi,
-          baseHarian,
-          harian: [...baseHarian],
-          saldoAwalJam: 0,
-          realisasi: baseRealisasi
-        }
-      }
+      baseRealisasi,
+      baseHarian,
+      harian: cleanHarian,
+      saldoAwalJam: 0,
+      realisasi: baseRealisasi
     };
   }
 
-  // Mulai dari baseHarian yang sudah ada agar hari-hari lain sebelum jurnal tetap terjaga
   const currentHarian = [...baseHarian];
-
-  // Hitung akumulasi jam per tanggal khusus yang tercatat dalam jurnal aktif
   const dailyMap = {};
-  entries.forEach(e => {
+
+  periodEntries.forEach(e => {
     const day = Number(e.tgl);
     if (day >= 1 && day <= 31) {
       const mk = Number(e.jamMasukKelas);
@@ -951,20 +1036,22 @@ export const syncTeacherJurnalKbm = (teacher, newJurnalList, saldoAwalOverride) 
     }
   });
 
-  // Terapkan jam jurnal ke hari yang bersangkutan
   for (let d = 1; d <= 31; d++) {
     const dayIdx = d - 1;
     if (dailyMap[d] !== undefined) {
       currentHarian[dayIdx] = dailyMap[d] > 0 ? dailyMap[d] : '';
+    } else {
+      const ext = String(existingHarian?.[dayIdx] || '').toUpperCase();
+      if (['S', 'I', 'A', 'C'].includes(ext) && !currentHarian[dayIdx]) {
+        currentHarian[dayIdx] = ext;
+      }
     }
   }
 
-  // Hitung total sesi muhadatsah dan konversi ke JPL (15 mnt / 35 mnt)
-  const totalMuhadatsahCount = entries.filter(e => e.hasMuhadatsah || e.muhadatsah).length;
+  const totalMuhadatsahCount = periodEntries.filter(e => e.hasMuhadatsah || e.muhadatsah).length;
   const totalMuhadatsahJam = Math.round((totalMuhadatsahCount * 15) / 35);
 
-  // Hitung total realisasi jam keseluruhan (Jurnal + Konversi Muhadatsah + Saldo Awal Transisi)
-  const totalJurnal = entries.reduce((s, e) => {
+  const totalJurnal = periodEntries.reduce((s, e) => {
     const mk = Number(e.jamMasukKelas);
     const hq = Number(e.jamHalaqoh);
     const pk = Number(e.jamPiketKantor);
@@ -981,11 +1068,6 @@ export const syncTeacherJurnalKbm = (teacher, newJurnalList, saldoAwalOverride) 
     return s + entryKbm + entryPiket + rp + es;
   }, 0) + totalMuhadatsahJam;
 
-  // Kalkulasi Total Realisasi Cerdas:
-  // 1. Jika ada Saldo Awal (> 0), gunakan akumulasi resmi: totalJurnal + saldoAwal
-  // 2. Jika tanpa Saldo Awal (0):
-  //    - Hitung total dari seluruh jam di currentHarian (hari jurnal + baseline hari lain) + totalMuhadatsahJam
-  //    - Jika currentHarian kosong, gunakan totalJurnal atau pertahankan baseRealisasi!
   let newRealisasi;
   if (saldoAwal > 0) {
     newRealisasi = totalJurnal + saldoAwal;
@@ -995,18 +1077,288 @@ export const syncTeacherJurnalKbm = (teacher, newJurnalList, saldoAwalOverride) 
   }
 
   return {
+    baseRealisasi,
+    baseHarian,
+    harian: currentHarian,
+    saldoAwalJam: saldoAwal,
+    realisasi: newRealisasi
+  };
+};
+
+/**
+ * 🔄 HELPER SINKRONISASI JURNAL KBM KE HARIAN & REALISASI GAJI
+ * Mendukung partisi periode (YYYY-MM) sehingga entri bulan baru tidak merusak bulan penggajian yang tertunda/disahkan.
+ */
+export const syncTeacherJurnalKbm = (teacher, newJurnalList, saldoAwalOverride, options = {}) => {
+  if (!teacher) return teacher;
+  const p = teacher.payroll || {};
+  const entries = Array.isArray(newJurnalList) ? newJurnalList : [];
+  const activePeriod = normalizePeriodKey(options?.payrollPeriod) || getCurrentCalendarPeriod();
+  const targetPeriod = normalizePeriodKey(options?.targetPeriod) || (options?.payrollPeriod ? activePeriod : '');
+
+  // Jika dipanggil tanpa targetPeriod (kompatibilitas lama): sinkron ke top-level seperti sebelumnya
+  const usePartition = Boolean(targetPeriod);
+  const effectivePeriod = targetPeriod || activePeriod;
+  const isUpdatingActivePeriod = !usePartition || effectivePeriod === activePeriod;
+
+  const existingSnapshots = { ...(p.periodSnapshots || {}) };
+
+  // Pastikan snapshot periode penggajian aktif tersimpan aman sebelum menyentuh periode lain
+  if (usePartition && !existingSnapshots[activePeriod] && p.jamMengajar) {
+    existingSnapshots[activePeriod] = {
+      jamMengajar: { ...(p.jamMengajar || {}) },
+      disiplin: { ...(p.disiplin || {}) },
+      kegiatanInsidental: Array.isArray(p.kegiatanInsidental) ? [...p.kegiatanInsidental] : []
+    };
+  }
+
+  const targetSnapshot = existingSnapshots[effectivePeriod] || {};
+  const jamMengajarSource = isUpdatingActivePeriod
+    ? (p.jamMengajar || targetSnapshot.jamMengajar || {})
+    : (targetSnapshot.jamMengajar || {});
+
+  const saldoAwal = saldoAwalOverride !== undefined
+    ? (Number(saldoAwalOverride) || 0)
+    : (Number(jamMengajarSource.saldoAwalJam) || 0);
+
+  const periodEntries = usePartition
+    ? entries.filter(e => getJurnalEntryPeriodKey(e, activePeriod) === effectivePeriod)
+    : entries;
+
+  const baseRealisasi = jamMengajarSource.baseRealisasi !== undefined
+    ? Number(jamMengajarSource.baseRealisasi)
+    : (isUpdatingActivePeriod ? (Number(jamMengajarSource.realisasi) || 0) : 0);
+
+  const baseHarian = Array.isArray(jamMengajarSource.baseHarian) && jamMengajarSource.baseHarian.length === 31
+    ? [...jamMengajarSource.baseHarian]
+    : (isUpdatingActivePeriod && Array.isArray(jamMengajarSource.harian) && jamMengajarSource.harian.length === 31
+        ? [...jamMengajarSource.harian]
+        : Array(31).fill(''));
+
+  const computed = computeJurnalPeriodMetrics(
+    periodEntries,
+    baseHarian,
+    baseRealisasi,
+    saldoAwal,
+    jamMengajarSource.harian
+  );
+
+  const nextJamMengajarForPeriod = {
+    wajib: jamMengajarSource.wajib !== undefined ? jamMengajarSource.wajib : p.jamMengajar?.wajib,
+    jsjm: jamMengajarSource.jsjm !== undefined ? jamMengajarSource.jsjm : p.jamMengajar?.jsjm,
+    tarifJPL: jamMengajarSource.tarifJPL !== undefined ? jamMengajarSource.tarifJPL : p.jamMengajar?.tarifJPL,
+    jamPlus: jamMengajarSource.jamPlus !== undefined ? jamMengajarSource.jamPlus : (isUpdatingActivePeriod ? p.jamMengajar?.jamPlus : 0),
+    ...jamMengajarSource,
+    ...computed,
+    ...(options?.saldoAwalKet !== undefined ? { saldoAwalKet: options.saldoAwalKet } : {})
+  };
+
+  existingSnapshots[effectivePeriod] = {
+    ...targetSnapshot,
+    jamMengajar: nextJamMengajarForPeriod,
+    disiplin: targetSnapshot.disiplin || (isUpdatingActivePeriod ? { ...(p.disiplin || {}) } : { hadir: 0, telat: 0 })
+  };
+
+  return {
     ...teacher,
     payroll: {
       ...p,
       jurnalKbm: entries,
+      periodSnapshots: existingSnapshots,
+      // KRUSIAL: hanya ubah jamMengajar utama bila entri memang milik periode penggajian aktif!
+      jamMengajar: isUpdatingActivePeriod ? nextJamMengajarForPeriod : (p.jamMengajar || {})
+    }
+  };
+};
+
+/**
+ * Mengambil data absen & jam mengajar terisolasi untuk periode (YYYY-MM) tertentu
+ */
+export const getTeacherPeriodData = (teacher, periodKey, settings = {}) => {
+  const p = teacher?.payroll || {};
+  const activePeriod = normalizePeriodKey(settings?.payrollPeriod) || '';
+  const targetKey = normalizePeriodKey(periodKey) || activePeriod || getCurrentCalendarPeriod();
+
+  if (activePeriod && targetKey === activePeriod) {
+    return {
+      jamMengajar: p.jamMengajar || {},
+      disiplin: p.disiplin || {},
+      kegiatanInsidental: Array.isArray(p.kegiatanInsidental) ? p.kegiatanInsidental : []
+    };
+  }
+
+  const snap = p.periodSnapshots?.[targetKey];
+  const baseJam = p.jamMengajar || {};
+  const baseDisiplin = p.disiplin || {};
+  const fallbackPeriod = activePeriod || targetKey;
+  const periodEntries = getJurnalEntriesForPeriod(teacher, targetKey, fallbackPeriod);
+
+  if (snap) {
+    const snapJam = snap.jamMengajar || {};
+    return {
       jamMengajar: {
-        ...jamMengajar,
-        baseRealisasi,
-        baseHarian,
-        harian: currentHarian,
-        saldoAwalJam: saldoAwal,
-        realisasi: newRealisasi
-      }
+        wajib: snapJam.wajib !== undefined ? snapJam.wajib : baseJam.wajib,
+        jsjm: snapJam.jsjm !== undefined ? snapJam.jsjm : baseJam.jsjm,
+        tarifJPL: snapJam.tarifJPL !== undefined ? snapJam.tarifJPL : baseJam.tarifJPL,
+        jamPlus: snapJam.jamPlus ?? 0,
+        saldoAwalJam: snapJam.saldoAwalJam ?? 0,
+        saldoAwalKet: snapJam.saldoAwalKet ?? '',
+        ...snapJam,
+        harian: Array.isArray(snapJam.harian) && snapJam.harian.length === 31 ? snapJam.harian : Array(31).fill(''),
+        realisasi: Number(snapJam.realisasi) || 0
+      },
+      disiplin: {
+        tarifHadir: baseDisiplin.tarifHadir,
+        tarifTelat: baseDisiplin.tarifTelat,
+        hadir: 0,
+        telat: 0,
+        ...(snap.disiplin || {})
+      },
+      kegiatanInsidental: Array.isArray(snap.kegiatanInsidental) ? snap.kegiatanInsidental : []
+    };
+  }
+
+  const computed = periodEntries.length > 0
+    ? computeJurnalPeriodMetrics(periodEntries, Array(31).fill(''), 0, 0)
+    : { harian: Array(31).fill(''), realisasi: 0, saldoAwalJam: 0, baseRealisasi: 0, baseHarian: Array(31).fill('') };
+
+  return {
+    jamMengajar: {
+      wajib: baseJam.wajib,
+      jsjm: baseJam.jsjm,
+      tarifJPL: baseJam.tarifJPL,
+      jamPlus: 0,
+      ...computed
+    },
+    disiplin: {
+      tarifHadir: baseDisiplin.tarifHadir,
+      tarifTelat: baseDisiplin.tarifTelat,
+      hadir: 0,
+      telat: 0
+    },
+    kegiatanInsidental: []
+  };
+};
+
+/**
+ * Memperbarui data absen & jam mengajar terisolasi untuk periode tertentu
+ */
+export const updateTeacherPeriodData = (teacher, periodKey, settings = {}, updaterFn) => {
+  if (!teacher || typeof updaterFn !== 'function') return teacher;
+  const p = teacher.payroll || {};
+  const activePeriod = normalizePeriodKey(settings?.payrollPeriod) || getCurrentCalendarPeriod();
+  const targetKey = normalizePeriodKey(periodKey) || activePeriod;
+  const isUpdatingActive = targetKey === activePeriod;
+
+  const existingSnapshots = { ...(p.periodSnapshots || {}) };
+  if (!isUpdatingActive && !existingSnapshots[activePeriod] && p.jamMengajar) {
+    existingSnapshots[activePeriod] = {
+      jamMengajar: { ...(p.jamMengajar || {}) },
+      disiplin: { ...(p.disiplin || {}) },
+      kegiatanInsidental: Array.isArray(p.kegiatanInsidental) ? [...p.kegiatanInsidental] : []
+    };
+  }
+
+  const currentData = getTeacherPeriodData(teacher, targetKey, settings);
+  const nextData = updaterFn(currentData) || currentData;
+
+  const nextJam = nextData.jamMengajar !== undefined ? nextData.jamMengajar : currentData.jamMengajar;
+  const nextDisiplin = nextData.disiplin !== undefined ? nextData.disiplin : currentData.disiplin;
+
+  existingSnapshots[targetKey] = {
+    ...(existingSnapshots[targetKey] || {}),
+    jamMengajar: nextJam,
+    disiplin: nextDisiplin,
+    kegiatanInsidental: nextData.kegiatanInsidental ?? existingSnapshots[targetKey]?.kegiatanInsidental ?? (isUpdatingActive ? (p.kegiatanInsidental || []) : [])
+  };
+
+  return {
+    ...teacher,
+    payroll: {
+      ...p,
+      periodSnapshots: existingSnapshots,
+      ...(isUpdatingActive ? { jamMengajar: nextJam, disiplin: nextDisiplin } : {})
+    }
+  };
+};
+
+/**
+ * Mempromosikan data periode berikutnya (misal Desember yang sudah mulai terisi saat November belum tutup buku)
+ * menjadi data aktif utama ketika Admin selesai menekan Tutup Buku.
+ */
+export const promoteTeacherToNextPeriod = (teacher, closedPeriodKey, nextPeriodKey) => {
+  if (!teacher) return teacher;
+  const p = teacher.payroll || {};
+  const normClosed = normalizePeriodKey(closedPeriodKey);
+  const normNext = normalizePeriodKey(nextPeriodKey);
+  const baseJam = p.jamMengajar || {};
+  const baseDisiplin = p.disiplin || {};
+
+  // Simpan snapshot final periode yang baru ditutup agar tetap konsisten
+  const existingSnapshots = { ...(p.periodSnapshots || {}) };
+  if (normClosed) {
+    existingSnapshots[normClosed] = {
+      jamMengajar: { ...baseJam },
+      disiplin: { ...baseDisiplin },
+      kegiatanInsidental: Array.isArray(p.kegiatanInsidental) ? [...p.kegiatanInsidental] : []
+    };
+  }
+
+  // Pangkas hanya jurnal/snapshot yang terlalu tua (> 6 bulan) agar storage browser tetap lega
+  const nextDateObj = parsePeriodToDate(normNext);
+  const cutoffDate = new Date(nextDateObj.getFullYear(), nextDateObj.getMonth() - 6, 1);
+  const cutoffKey = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}`;
+
+  const preservedJurnal = (Array.isArray(p.jurnalKbm) ? p.jurnalKbm : []).filter(e => {
+    const ek = getJurnalEntryPeriodKey(e, normClosed);
+    return !ek || ek >= cutoffKey;
+  });
+
+  Object.keys(existingSnapshots).forEach(k => {
+    if (k < cutoffKey) delete existingSnapshots[k];
+  });
+
+  // Ambil data periode berikutnya jika guru/admin sudah sempat mengisi sebelum tutup buku
+  const nextPeriodData = getTeacherPeriodData(teacher, normNext, { payrollPeriod: '__snapshot_only__' });
+  const nextJamSrc = nextPeriodData.jamMengajar || {};
+  const nextDisiplinSrc = nextPeriodData.disiplin || {};
+
+  const promotedJam = {
+    ...baseJam,
+    harian: Array.isArray(nextJamSrc.harian) && nextJamSrc.harian.length === 31 ? nextJamSrc.harian : Array(31).fill(''),
+    realisasi: Number(nextJamSrc.realisasi) || 0,
+    jamPlus: Number(nextJamSrc.jamPlus) || 0,
+    saldoAwalJam: Number(nextJamSrc.saldoAwalJam) || 0,
+    saldoAwalKet: nextJamSrc.saldoAwalKet || '',
+    baseRealisasi: Number(nextJamSrc.baseRealisasi) || 0,
+    baseHarian: Array.isArray(nextJamSrc.baseHarian) && nextJamSrc.baseHarian.length === 31 ? nextJamSrc.baseHarian : Array(31).fill(''),
+    wajib: nextJamSrc.wajib !== undefined ? nextJamSrc.wajib : baseJam.wajib,
+    jsjm: nextJamSrc.jsjm !== undefined ? nextJamSrc.jsjm : baseJam.jsjm,
+    tarifJPL: nextJamSrc.tarifJPL !== undefined ? nextJamSrc.tarifJPL : baseJam.tarifJPL
+  };
+
+  const promotedDisiplin = {
+    ...baseDisiplin,
+    telat: Number(nextDisiplinSrc.telat) || 0,
+    hadir: Number(nextDisiplinSrc.hadir) || 0
+  };
+
+  if (normNext) {
+    existingSnapshots[normNext] = {
+      ...(existingSnapshots[normNext] || {}),
+      jamMengajar: promotedJam,
+      disiplin: promotedDisiplin
+    };
+  }
+
+  return {
+    ...teacher,
+    payroll: {
+      ...p,
+      jurnalKbm: preservedJurnal,
+      periodSnapshots: existingSnapshots,
+      jamMengajar: promotedJam,
+      disiplin: promotedDisiplin
     }
   };
 };

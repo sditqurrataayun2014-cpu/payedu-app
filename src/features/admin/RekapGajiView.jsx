@@ -11,7 +11,8 @@ import TableWrapper from '../../components/TableWrapper';
 import {
   EDU_RATES, calculatePayroll, exportToPDF, formatRp,
   formatToInputDate, generateUniqueId, getFormattedPeriod,
-  isReadOnlyUser, isTeacherActive, safeStorageGet, safeStorageSet, parsePeriodToDate
+  isReadOnlyUser, isTeacherActive, safeStorageGet, safeStorageSet, parsePeriodToDate,
+  calculateJurnalSummary, normalizePeriodKey, promoteTeacherToNextPeriod
 } from '../../utils/payrollUtils';
 import {
   exportPayrollToExcel,
@@ -411,6 +412,7 @@ export default function RekapGajiView({ teachers, setTeachers, onEditGaji, setti
     setIsArchiving(true);
 
     // 🪄 Konversi Input Custom ke String yang Terbaca
+    const archivePeriodKey = normalizePeriodKey(archivePeriod) || normalizePeriodKey(settings?.payrollPeriod);
     const customBulan = getFormattedPeriod(archivePeriod);
     const customTanggal = new Date(archiveDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -419,8 +421,13 @@ export default function RekapGajiView({ teachers, setTeachers, onEditGaji, setti
       const activeTeachersForArchive = teachers.filter(isTeacherActive);
       const totalBersihBulanIni = activeTeachersForArchive.reduce((sum, t) => sum + calculatePayroll(t, settings).totalBersih, 0);
 
-      // 🪄 OPTIMASI MEMORI SUPER KETAT: Memangkas data sensitif & menyaring pegawai aktif
+      // 🪄 OPTIMASI MEMORI SUPER KETAT: Memangkas data sensitif & menyimpan ringkasan jurnal per periode
       const optimizedTeachers = activeTeachersForArchive.map(t => {
+        const jSum = calculateJurnalSummary(t, {
+          periodKey: archivePeriodKey,
+          fallbackPeriod: archivePeriodKey,
+          activePayrollPeriod: archivePeriodKey
+        });
         return {
           id: t.id,
           name: t.name,
@@ -447,7 +454,25 @@ export default function RekapGajiView({ teachers, setTeachers, onEditGaji, setti
               realisasi: t.payroll?.jamMengajar?.realisasi,
               tarifJPL: t.payroll?.jamMengajar?.tarifJPL,
               jsjm: t.payroll?.jamMengajar?.jsjm,
-              jamPlus: t.payroll?.jamMengajar?.jamPlus
+              jamPlus: t.payroll?.jamMengajar?.jamPlus,
+              saldoAwalJam: t.payroll?.jamMengajar?.saldoAwalJam,
+              saldoAwalKet: t.payroll?.jamMengajar?.saldoAwalKet
+            },
+            jurnalSummary: {
+              entriesCount: jSum.entriesCount || 0,
+              jamMasukKelas: jSum.jamMasukKelas || 0,
+              jamHalaqoh: jSum.jamHalaqoh || 0,
+              muhadatsahCount: jSum.muhadatsahCount || 0,
+              jamMuhadatsah: jSum.jamMuhadatsah || 0,
+              jamKbm: jSum.jamKbm || 0,
+              jamPiketKantor: jSum.jamPiketKantor || 0,
+              jamPiketSholat: jSum.jamPiketSholat || 0,
+              jamPiket: jSum.jamPiket || 0,
+              jamRapat: jSum.jamRapat || 0,
+              jamEskul: jSum.jamEskul || 0,
+              saldoAwal: jSum.saldoAwal || 0,
+              saldoAwalKet: jSum.saldoAwalKet || '',
+              totalAkumulasi: jSum.totalAkumulasi || 0
             }
           }
         };
@@ -472,7 +497,12 @@ export default function RekapGajiView({ teachers, setTeachers, onEditGaji, setti
         if (setArchives) setArchives(updatedArchivesArray);
         safeStorageSet('payedu_archives', updatedArchivesArray);
 
-        // 🪄 Reset Absensi dan Sisa Hutang untuk Bulan Baru
+        // 🪄 Auto-Shift periode ke bulan berikutnya berdasarkan input Admin
+        const [y, m] = archivePeriod.split('-');
+        const nextD = new Date(Number(y), Number(m), 1);
+        const nextPeriod = `${nextD.getFullYear()}-${String(nextD.getMonth() + 1).padStart(2, '0')}`;
+
+        // 🪄 Update Hutang & Promosikan data bulan baru (jika guru/admin sudah mengisi sebelum Tutup Buku)
         setTeachers(prev => prev.map(t => {
           // 1. Logika Pemotongan Sisa Hutang Kasbon
           let updatedPotongan = t.payroll?.potonganLainnya || [];
@@ -487,33 +517,17 @@ export default function RekapGajiView({ teachers, setTeachers, onEditGaji, setti
             });
           }
 
-          // 2. Reset Absensi, Jam Tambahan, dan Notifikasi
-          return {
+          // 2. Promosikan snapshot bulan baru (mis. Desember yang terisi lebih awal) agar tidak hilang saat Tutup Buku
+          return promoteTeacherToNextPeriod({
             ...t,
             payroll: {
               ...(t.payroll || {}),
               isNotified: false,
               isConfirmed: false,
-              jamMengajar: {
-                ...(t.payroll?.jamMengajar || {}),
-                harian: Array(31).fill(''),
-                realisasi: 0,
-                jamPlus: 0
-              },
-              disiplin: {
-                ...(t.payroll?.disiplin || {}),
-                telat: 0,
-                hadir: 0
-              },
               potonganLainnya: updatedPotongan
             }
-          };
+          }, archivePeriodKey, nextPeriod);
         }));
-
-        // 🪄 Auto-Shift periode ke bulan berikutnya berdasarkan input Admin
-        const [y, m] = archivePeriod.split('-');
-        const nextD = new Date(y, m, 1);
-        const nextPeriod = `${nextD.getFullYear()}-${String(nextD.getMonth() + 1).padStart(2, '0')}`;
 
         // PERBAIKAN: Paksa simpan perubahan periode dan status kembali ke Draft secara permanen
         const newSettings = { ...settings, payrollStatus: 'Draft', payrollPeriod: nextPeriod, lastModified: Date.now() };

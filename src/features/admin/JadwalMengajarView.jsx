@@ -8,13 +8,15 @@ import {
 import {
    generateUniqueId, getFormattedPeriod, isTeacherActive, safeStorageSet,
    DEFAULT_MAPEL_KBM, DEFAULT_KELAS_KBM, DEFAULT_JAM_KBM, calculateJurnalSummary,
-   syncTeacherJurnalKbm, formatDateId, formatRp, getLocalIsoDate, isReadOnlyUser
+   syncTeacherJurnalKbm, formatDateId, formatRp, getLocalIsoDate, isReadOnlyUser,
+   getCurrentCalendarPeriod, normalizePeriodKey, getJurnalEntryPeriodKey,
+   getJurnalEntryIsoDate, getJurnalEntriesForPeriod
 } from '../../utils/payrollUtils';
 import { pushCloudData as pushToSupabase } from '../../services/dbService';
 import { exportJurnalKbmToExcel } from '../../services/excelExportService';
 import { showAlert, showConfirm } from '../../utils/dialogService';
 
-export default function JadwalMengajarView({ teachers, setTeachers, settings, user, isReadOnly = false }) {
+export default function JadwalMengajarView({ teachers, setTeachers, settings, archives = [], user, isReadOnly = false }) {
    const readOnly = isReadOnly || isReadOnlyUser(user);
    const [rawActiveTab, setRawActiveTab] = useState('roster');
    const activeTab = (readOnly && rawActiveTab === 'insidental') ? 'roster' : rawActiveTab;
@@ -73,6 +75,40 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
    const month = Number(m) - 1; // 0-indexed month
    const daysInMonth = new Date(year, month + 1, 0).getDate();
 
+   const activePayrollPeriod = normalizePeriodKey(settings?.payrollPeriod) || getCurrentCalendarPeriod();
+   const calendarPeriod = getCurrentCalendarPeriod();
+   const [selectedJurnalPeriod, setSelectedJurnalPeriod] = useState(() => getCurrentCalendarPeriod());
+   const selectedJurnalPeriodLabel = getFormattedPeriod(selectedJurnalPeriod);
+
+   const availableJurnalPeriods = useMemo(() => {
+      const set = new Set();
+      if (calendarPeriod) set.add(calendarPeriod);
+      if (activePayrollPeriod) set.add(activePayrollPeriod);
+      (teachers || []).forEach(t => {
+         (t.payroll?.jurnalKbm || []).forEach(e => {
+            const pk = getJurnalEntryPeriodKey(e, activePayrollPeriod);
+            if (pk) set.add(pk);
+         });
+         Object.keys(t.payroll?.periodSnapshots || {}).forEach(k => {
+            const nk = normalizePeriodKey(k);
+            if (nk) set.add(nk);
+         });
+      });
+      (archives || []).forEach(a => {
+         const ak = normalizePeriodKey(a?.periode || a?.period);
+         if (ak) set.add(ak);
+      });
+      return Array.from(set).sort((a, b) => b.localeCompare(a));
+   }, [teachers, archives, calendarPeriod, activePayrollPeriod]);
+
+   const matchedArchiveForJurnal = useMemo(() => {
+      return (archives || []).find(a => normalizePeriodKey(a?.periode || a?.period) === selectedJurnalPeriod) || null;
+   }, [archives, selectedJurnalPeriod]);
+
+   const isViewingArchiveSnapshot = Boolean(matchedArchiveForJurnal && selectedJurnalPeriod !== activePayrollPeriod);
+   const isSelectedJurnalPayrollLocked = Boolean(selectedJurnalPeriod === activePayrollPeriod && settings?.payrollStatus === 'Approved');
+   const isJurnalReadOnly = readOnly || isViewingArchiveSnapshot || isSelectedJurnalPayrollLocked;
+
    const filtered = teachers.filter(t => isTeacherActive(t) && (t.name.toLowerCase().includes(search.toLowerCase()) || t.nipy.includes(search)));
 
    // 🪄 FUNGSI BARU: Mengumpulkan seluruh kegiatan massal ke Riwayat Terpadu
@@ -95,29 +131,78 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
    // --- LOGIKA MONITORING JURNAL KBM ---
    const todayIso = getLocalIsoDate();
-   const todayDay = new Date().getDate();
 
-   // Data komprehensif seluruh guru aktif beserta rincian jurnalnya
+   // Data komprehensif seluruh guru aktif beserta rincian jurnal sesuai bulan terpilih
    const jurnalTeacherData = useMemo(() => {
+      const isCurrentCal = selectedJurnalPeriod === calendarPeriod;
       return teachers
          .filter(t => isTeacherActive(t))
          .map(t => {
-            const summary = calculateJurnalSummary(t);
-            const entries = t.payroll?.jurnalKbm || [];
-            const hasToday = entries.some(e => e.tanggal === todayIso || Number(e.tgl) === todayDay);
-            const todayHours = entries
-               .filter(e => e.tanggal === todayIso || Number(e.tgl) === todayDay)
-               .reduce((sum, e) => {
-                  const mk = Number(e.jamMasukKelas);
-                  const hq = Number(e.jamHalaqoh);
-                  const pk = Number(e.jamPiketKantor);
-                  const ps = Number(e.jamPiketSholat);
-                  const rp = Number(e.jamRapat) || 0;
-                  const es = Number(e.jamEskul) || 0;
-                  const kbm = (!isNaN(mk) || !isNaN(hq)) ? ((!isNaN(mk) ? mk : 0) + (!isNaN(hq) ? hq : 0)) : (Number(e.jamKbm) || 0);
-                  const piket = (!isNaN(pk) || !isNaN(ps)) ? ((!isNaN(pk) ? pk : 0) + (!isNaN(ps) ? ps : 0)) : (Number(e.jamPiket) || 0);
-                  return sum + kbm + piket + rp + es;
-               }, 0);
+            const periodEntries = getJurnalEntriesForPeriod(t, selectedJurnalPeriod, activePayrollPeriod);
+            let summary;
+            let isArchiveSummaryOnly = false;
+
+            if (
+               periodEntries.length === 0 &&
+               isViewingArchiveSnapshot &&
+               matchedArchiveForJurnal &&
+               !t.payroll?.periodSnapshots?.[selectedJurnalPeriod]
+            ) {
+               const archTeacher = (matchedArchiveForJurnal.dataGuru || []).find(g =>
+                  String(g.id) === String(t.id) ||
+                  (g.name && t.name && g.name.trim().toLowerCase() === t.name.trim().toLowerCase())
+               );
+               if (archTeacher?.payroll?.jurnalSummary) {
+                  summary = { entries: [], ...archTeacher.payroll.jurnalSummary };
+                  isArchiveSummaryOnly = true;
+               } else if (archTeacher) {
+                  const archReal = Number(archTeacher.payroll?.jamMengajar?.realisasi) || 0;
+                  summary = {
+                     entries: [],
+                     entriesCount: 0,
+                     jamMasukKelas: archReal,
+                     jamHalaqoh: 0,
+                     muhadatsahCount: 0,
+                     totalMenitMuhadatsah: 0,
+                     jamMuhadatsah: 0,
+                     jamKbm: archReal,
+                     rawJamKbm: archReal,
+                     jamPiketKantor: 0,
+                     jamPiketSholat: 0,
+                     jamPiket: 0,
+                     jamRapat: 0,
+                     jamEskul: 0,
+                     saldoAwal: Number(archTeacher.payroll?.jamMengajar?.saldoAwalJam) || 0,
+                     saldoAwalKet: archTeacher.payroll?.jamMengajar?.saldoAwalKet || '',
+                     totalAkumulasi: archReal
+                  };
+                  isArchiveSummaryOnly = true;
+               }
+            }
+
+            if (!summary) {
+               summary = calculateJurnalSummary(t, {
+                  periodKey: selectedJurnalPeriod,
+                  fallbackPeriod: activePayrollPeriod,
+                  activePayrollPeriod
+               });
+            }
+
+            const todayEntries = isCurrentCal
+               ? periodEntries.filter(e => getJurnalEntryIsoDate(e, activePayrollPeriod) === todayIso)
+               : [];
+            const hasToday = todayEntries.length > 0;
+            const todayHours = todayEntries.reduce((sum, e) => {
+               const mk = Number(e.jamMasukKelas);
+               const hq = Number(e.jamHalaqoh);
+               const pk = Number(e.jamPiketKantor);
+               const ps = Number(e.jamPiketSholat);
+               const rp = Number(e.jamRapat) || 0;
+               const es = Number(e.jamEskul) || 0;
+               const kbm = (!isNaN(mk) || !isNaN(hq)) ? ((!isNaN(mk) ? mk : 0) + (!isNaN(hq) ? hq : 0)) : (Number(e.jamKbm) || 0);
+               const piket = (!isNaN(pk) || !isNaN(ps)) ? ((!isNaN(pk) ? pk : 0) + (!isNaN(ps) ? ps : 0)) : (Number(e.jamPiket) || 0);
+               return sum + kbm + piket + rp + es;
+            }, 0);
 
             return {
                teacher: t,
@@ -126,12 +211,14 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                nipy: t.nipy || '-',
                role: t.role || 'Guru',
                summary,
+               entries: periodEntries,
                hasToday,
                todayHours,
-               entriesCount: entries.length
+               entriesCount: periodEntries.length || summary.entriesCount || 0,
+               isArchiveSummaryOnly
             };
          });
-   }, [teachers, todayIso, todayDay]);
+   }, [teachers, todayIso, selectedJurnalPeriod, calendarPeriod, activePayrollPeriod, isViewingArchiveSnapshot, matchedArchiveForJurnal]);
 
 
 
@@ -160,7 +247,9 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
          totalEskul += item.summary.jamEskul || 0;
          totalSaldoAwal += item.summary.saldoAwal || 0;
          totalAkumulasi += item.summary.totalAkumulasi || 0;
-         if (item.hasToday) sudahIsiCount++;
+         if (selectedJurnalPeriod === calendarPeriod ? item.hasToday : (item.entriesCount > 0 || item.summary.totalAkumulasi > 0)) {
+            sudahIsiCount++;
+         }
       });
 
       const totalGuru = jurnalTeacherData.length;
@@ -181,7 +270,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
          totalGuru,
          persentaseKepatuhan
       };
-   }, [jurnalTeacherData]);
+   }, [jurnalTeacherData, selectedJurnalPeriod, calendarPeriod]);
 
    // Filter daftar guru di tabel monitoring jurnal dengan dukungan Mapel, Kelas, dan Jam
    const filteredJurnalList = useMemo(() => {
@@ -189,10 +278,14 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
          const matchSearch = item.name.toLowerCase().includes(jurnalSearch.toLowerCase()) ||
             item.nipy.toLowerCase().includes(jurnalSearch.toLowerCase());
          if (!matchSearch) return false;
-         if (jurnalFilterKepatuhan === 'sudah' && !item.hasToday) return false;
-         if (jurnalFilterKepatuhan === 'belum' && item.hasToday) return false;
 
-         const entries = item.teacher.payroll?.jurnalKbm || [];
+         const isActiveFilled = selectedJurnalPeriod === calendarPeriod
+            ? item.hasToday
+            : (item.entriesCount > 0 || item.summary.totalAkumulasi > 0);
+         if (jurnalFilterKepatuhan === 'sudah' && !isActiveFilled) return false;
+         if (jurnalFilterKepatuhan === 'belum' && isActiveFilled) return false;
+
+         const entries = item.entries || [];
          if (jurnalFilterMapel !== 'all') {
             const hasMapel = entries.some(e => {
                if (Array.isArray(e.mapel)) return e.mapel.includes(jurnalFilterMapel);
@@ -220,20 +313,25 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
          return true;
       });
-   }, [jurnalTeacherData, jurnalSearch, jurnalFilterKepatuhan, jurnalFilterMapel, jurnalFilterKelas, jurnalFilterJam]);
+   }, [jurnalTeacherData, jurnalSearch, jurnalFilterKepatuhan, jurnalFilterMapel, jurnalFilterKelas, jurnalFilterJam, selectedJurnalPeriod, calendarPeriod]);
 
-   // Handler Saldo Awal (Transisi Google Form s/d 17 Nov)
+   // Handler Saldo Awal (Transisi / Koreksi Awal per Periode)
    const handleOpenSaldoAwalModal = (teacher) => {
-      if (readOnly) return;
+      if (isJurnalReadOnly) return;
       setSaldoAwalModalTeacher(teacher);
-      const currentSaldo = teacher.payroll?.jamMengajar?.saldoAwalJam || 0;
-      const currentKet = teacher.payroll?.jamMengajar?.saldoAwalKet || 'Rekap Google Form s/d 17 Nov';
+      const summary = calculateJurnalSummary(teacher, {
+         periodKey: selectedJurnalPeriod,
+         fallbackPeriod: activePayrollPeriod,
+         activePayrollPeriod
+      });
+      const currentSaldo = summary.saldoAwal || 0;
+      const currentKet = summary.saldoAwalKet || 'Rekap Google Form s/d 17 Nov';
       setSaldoAwalInput(currentSaldo);
       setSaldoAwalKet(currentKet);
    };
 
    const handleSaveSaldoAwal = async () => {
-      if (readOnly) return;
+      if (isJurnalReadOnly) return;
       if (!saldoAwalModalTeacher) return;
       setIsSavingSaldo(true);
       try {
@@ -241,11 +339,11 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
          const updatedTeachers = teachers.map(t => {
             if (t.id === saldoAwalModalTeacher.id) {
                const currentJurnal = t.payroll?.jurnalKbm || [];
-               const updated = syncTeacherJurnalKbm(t, currentJurnal, saldoVal);
-               if (!updated.payroll) updated.payroll = {};
-               if (!updated.payroll.jamMengajar) updated.payroll.jamMengajar = {};
-               updated.payroll.jamMengajar.saldoAwalKet = saldoAwalKet;
-               return updated;
+               return syncTeacherJurnalKbm(t, currentJurnal, saldoVal, {
+                  targetPeriod: selectedJurnalPeriod,
+                  payrollPeriod: activePayrollPeriod,
+                  saldoAwalKet
+               });
             }
             return t;
          });
@@ -255,7 +353,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
          await pushToSupabase('SAVE_TEACHERS', updatedTeachers);
 
          setSaldoAwalModalTeacher(null);
-         showAlert(`✅ Saldo Awal Google Form untuk ${saldoAwalModalTeacher.name} berhasil disimpan sebesar ${saldoVal} JPL dan otomatis terhubung ke slip gaji!`);
+         showAlert(`✅ Saldo Awal (${selectedJurnalPeriodLabel}) untuk ${saldoAwalModalTeacher.name} berhasil disimpan sebesar ${saldoVal} JPL!`);
       } catch (err) {
          console.error("Gagal simpan saldo awal:", err);
          showAlert("⚠️ Terjadi kendala saat menyimpan ke cloud. Periksa koneksi internet Anda.");
@@ -327,7 +425,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
    };
 
    const handleAdminSaveJournalEntry = async () => {
-      if (readOnly) return;
+      if (isJurnalReadOnly) return;
       if (!selectedTeacherForLog) return;
       const tglNum = Number(adminEntryForm.tgl);
       if (!tglNum || tglNum < 1 || tglNum > 31) {
@@ -336,7 +434,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
       }
 
       const currentEntries = [...(selectedTeacherForLog.payroll?.jurnalKbm || [])];
-      const [curY, curM] = (settings?.payrollPeriod || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`).split('-');
+      const [curY, curM] = (selectedJurnalPeriod || activePayrollPeriod || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`).split('-');
       const formattedIso = `${curY}-${String(curM).padStart(2, '0')}-${String(tglNum).padStart(2, '0')}`;
       const tanggalStr = formatDateId(formattedIso);
 
@@ -356,6 +454,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
       const entryData = {
          id: editingAdminEntry ? editingAdminEntry.id : generateUniqueId('jrn_adm_'),
+         periodKey: selectedJurnalPeriod,
          tanggal: formattedIso,
          tanggalStr: tanggalStr,
          tgl: tglNum,
@@ -387,7 +486,10 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
       const updatedTeachers = teachers.map(t => {
          if (t.id === selectedTeacherForLog.id) {
-            return syncTeacherJurnalKbm(t, updatedEntries);
+            return syncTeacherJurnalKbm(t, updatedEntries, undefined, {
+               targetPeriod: selectedJurnalPeriod,
+               payrollPeriod: activePayrollPeriod
+            });
          }
          return t;
       });
@@ -408,7 +510,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
    };
 
    const handleAdminDeleteJournalEntry = async (entryId) => {
-      if (readOnly) return;
+      if (isJurnalReadOnly) return;
       if (!selectedTeacherForLog) return;
       if (!(await showConfirm("Apakah Anda yakin ingin menghapus catatan jurnal ini? Jam mengajar guru akan dihitung ulang secara otomatis."))) {
          return;
@@ -417,7 +519,10 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
       const currentEntries = (selectedTeacherForLog.payroll?.jurnalKbm || []).filter(e => e.id !== entryId);
       const updatedTeachers = teachers.map(t => {
          if (t.id === selectedTeacherForLog.id) {
-            return syncTeacherJurnalKbm(t, currentEntries);
+            return syncTeacherJurnalKbm(t, currentEntries, undefined, {
+               targetPeriod: selectedJurnalPeriod,
+               payrollPeriod: activePayrollPeriod
+            });
          }
          return t;
       });
@@ -442,7 +547,10 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
          exportJurnalKbmToExcel({
             teachers,
             settings,
-            bulan
+            bulan: selectedJurnalPeriodLabel,
+            periodKey: selectedJurnalPeriod,
+            activePayrollPeriod,
+            archives
          });
       } catch (err) {
          console.error("Gagal ekspor excel jurnal:", err);
@@ -996,11 +1104,20 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
                      <div className="bg-slate-50 dark:bg-slate-900/40 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                         <div className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
-                           <CheckCircle size={14} /> Otomatis Terhubung ke Slip Gaji
+                           <CheckCircle size={14} /> Terikat Periode {selectedJurnalPeriodLabel}
                         </div>
-                        <p>
-                           Total Realisasi = <b>Entri Jurnal Mandiri ({calculateJurnalSummary(saldoAwalModalTeacher).totalAkumulasi - calculateJurnalSummary(saldoAwalModalTeacher).saldoAwal} JPL)</b> + <b>Saldo Awal ({Number(saldoAwalInput) || 0} JPL)</b>.
-                        </p>
+                        {(() => {
+                           const sSum = calculateJurnalSummary(saldoAwalModalTeacher, {
+                              periodKey: selectedJurnalPeriod,
+                              fallbackPeriod: activePayrollPeriod,
+                              activePayrollPeriod
+                           });
+                           return (
+                              <p>
+                                 Total Realisasi = <b>Entri Jurnal Mandiri ({sSum.totalAkumulasi - sSum.saldoAwal} JPL)</b> + <b>Saldo Awal ({Number(saldoAwalInput) || 0} JPL)</b>.
+                              </p>
+                           );
+                        })()}
                      </div>
                   </div>
 
@@ -1014,7 +1131,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                      </button>
                      <button
                         onClick={handleSaveSaldoAwal}
-                        disabled={isSavingSaldo}
+                        disabled={isSavingSaldo || isJurnalReadOnly}
                         className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-emerald-500/20 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                      >
                         {isSavingSaldo ? 'Menyimpan...' : 'Simpan Saldo Awal'}
@@ -1041,7 +1158,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                            <div className="flex items-center gap-2 mt-0.5">
                               <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">NIPY: {selectedTeacherForLog.nipy || '-'}</span>
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
-                                 Periode {bulan}
+                                 Periode {selectedJurnalPeriodLabel}
                               </span>
                            </div>
                         </div>
@@ -1056,7 +1173,12 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
                   {/* Quick KPI Strip */}
                   {(() => {
-                     const summary = calculateJurnalSummary(selectedTeacherForLog);
+                     const matchedItem = jurnalTeacherData.find(x => x.id === selectedTeacherForLog.id);
+                     const summary = matchedItem?.summary || calculateJurnalSummary(selectedTeacherForLog, {
+                        periodKey: selectedJurnalPeriod,
+                        fallbackPeriod: activePayrollPeriod,
+                        activePayrollPeriod
+                     });
                      return (
                         <div className="bg-slate-100/70 dark:bg-slate-850 px-4 py-2.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between flex-wrap gap-2 text-xs">
                            <div className="flex items-center gap-3 flex-wrap">
@@ -1083,7 +1205,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
 
                   {/* Body: Form Entri Admin atau List */}
                   <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
-                     {!readOnly && isAdminAddingEntry ? (
+                     {!isJurnalReadOnly && isAdminAddingEntry ? (
                         /* Form Tambah / Edit Entri Jurnal oleh Admin */
                         <div className="bg-indigo-50/50 dark:bg-indigo-950/20 p-4 rounded-xl border border-indigo-200 dark:border-indigo-800/60 space-y-3 animate-in fade-in">
                            <div className="flex items-center justify-between pb-2 border-b border-indigo-200/60 dark:border-indigo-800/40">
@@ -1231,41 +1353,48 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                               </button>
                            </div>
                         </div>
-                     ) : (
-                        <div className="flex justify-between items-center">
+                     ) : (() => {
+                        const modalEntries = getJurnalEntriesForPeriod(selectedTeacherForLog, selectedJurnalPeriod, activePayrollPeriod);
+                        const modalTeacherRow = jurnalTeacherData.find(x => x.id === selectedTeacherForLog.id);
+                        return (
+                        <>
+                        <div className="flex flex-wrap justify-between items-center gap-2">
                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Riwayat Entri Bulan Ini ({(selectedTeacherForLog.payroll?.jurnalKbm || []).length} entri):
+                              Riwayat Entri {selectedJurnalPeriodLabel} ({modalEntries.length} entri):
                            </span>
                            <button
-                              disabled={readOnly}
+                              disabled={isJurnalReadOnly}
                               onClick={() => {
-                                 if (readOnly) return;
+                                 if (isJurnalReadOnly) return;
                                  setEditingAdminEntry(null);
                                  setAdminEntryForm({
                                     tgl: new Date().getDate(),
-                                    mapel: DEFAULT_MAPEL_KBM[0] || 'TAHSIN',
-                                    kelas: DEFAULT_KELAS_KBM[0] || 'I A Putra',
-                                    jamKbm: 2,
-                                    jamPiket: 0,
+                                    jamMasukKelas: 2,
+                                    jamHalaqoh: 0,
+                                    hasMuhadatsah: false,
+                                    jamPiketKantor: 0,
+                                    jamPiketSholat: 0,
                                     jamRapat: 0,
                                     jamEskul: 0,
+                                    mapel: DEFAULT_MAPEL_KBM[0] || 'TAHSIN',
+                                    kelas: DEFAULT_KELAS_KBM[0] || 'I A Putra',
+                                    jamKe: [1, 2],
                                     catatan: ''
                                  });
                                  setIsAdminAddingEntry(true);
                               }}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-bold rounded-xl text-xs hover:bg-indigo-100 transition-colors border border-indigo-200 dark:border-indigo-800 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
-                              title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Tambah Entri Manual'}
+                              title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : isViewingArchiveSnapshot ? 'Arsip Tutup Buku (Hanya Baca)' : isSelectedJurnalPayrollLocked ? 'Periode Sudah Disetujui Kepsek (Terkunci)' : 'Tambah Entri Manual'}
                            >
-                              {readOnly ? <Lock size={13} /> : <Plus size={14} />}
+                              {isJurnalReadOnly ? <Lock size={13} /> : <Plus size={14} />}
                               <span>Tambah Entri Manual</span>
                            </button>
                         </div>
-                     )}
 
                      {/* List of Entries */}
                      <div className="divide-y divide-slate-100 dark:divide-slate-700/60 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                        {(selectedTeacherForLog.payroll?.jurnalKbm || []).length > 0 ? (
-                           (selectedTeacherForLog.payroll?.jurnalKbm || []).map((entri) => {
+                        {modalEntries.length > 0 ? (
+                           modalEntries.map((entri) => {
                               const mk = Number(entri.jamMasukKelas);
                               const hq = Number(entri.jamHalaqoh);
                               const pk = Number(entri.jamPiketKantor);
@@ -1347,20 +1476,20 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                                        </div>
                                        <>
                                           <button
-                                             disabled={readOnly}
-                                             onClick={() => { if (!readOnly) handleStartEditAdminEntry(entri); }}
+                                             disabled={isJurnalReadOnly}
+                                             onClick={() => { if (!isJurnalReadOnly) handleStartEditAdminEntry(entri); }}
                                              className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                                             title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit Catatan'}
+                                             title={isJurnalReadOnly ? 'Terkunci pada periode ini' : 'Edit Catatan'}
                                           >
-                                             {readOnly ? <Lock size={13} /> : <Edit size={14} />}
+                                             {isJurnalReadOnly ? <Lock size={13} /> : <Edit size={14} />}
                                           </button>
                                           <button
-                                             disabled={readOnly}
-                                             onClick={() => { if (!readOnly) handleAdminDeleteJournalEntry(entri.id); }}
+                                             disabled={isJurnalReadOnly}
+                                             onClick={() => { if (!isJurnalReadOnly) handleAdminDeleteJournalEntry(entri.id); }}
                                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                                             title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Hapus Catatan'}
+                                             title={isJurnalReadOnly ? 'Terkunci pada periode ini' : 'Hapus Catatan'}
                                           >
-                                             {readOnly ? <Lock size={13} /> : <Trash2 size={14} />}
+                                             {isJurnalReadOnly ? <Lock size={13} /> : <Trash2 size={14} />}
                                           </button>
                                        </>
                                     </div>
@@ -1369,10 +1498,15 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                            })
                         ) : (
                            <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-xs italic">
-                              Belum ada riwayat entri jurnal mengajar untuk guru ini di bulan {bulan}.
+                              {modalTeacherRow?.isArchiveSummaryOnly
+                                 ? `Total akumulasi ${modalTeacherRow.summary.totalAkumulasi} JPL tersimpan pada arsip periode ${selectedJurnalPeriodLabel} (ringkasan historis).`
+                                 : `Belum ada riwayat entri jurnal mengajar untuk guru ini di periode ${selectedJurnalPeriodLabel}.`}
                            </div>
                         )}
                      </div>
+                     </>
+                     );
+                     })()}
                   </div>
 
                   {/* Footer Modal */}
@@ -1805,18 +1939,84 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                               <span className="text-lg sm:text-xl font-black text-emerald-700 dark:text-emerald-300">{aggregateKpis.totalAkumulasi}</span>
                               <span className="text-[10px] font-bold text-emerald-600">JPL</span>
                            </div>
-                           <span className="text-[9px] text-emerald-600/80 dark:text-emerald-300/70 block truncate">Terkoneksi slip gaji</span>
+                           <span className="text-[9px] text-emerald-600/80 dark:text-emerald-300/70 block truncate">
+                              {selectedJurnalPeriod === activePayrollPeriod ? 'Terkoneksi slip gaji' : `Rekap ${selectedJurnalPeriodLabel}`}
+                           </span>
                         </div>
 
                         <div className="col-span-2 sm:col-span-1 bg-amber-50 dark:bg-amber-950/30 p-2.5 sm:p-3 rounded-2xl border border-amber-200 dark:border-amber-800/50">
                            <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold uppercase tracking-wider block mb-0.5">
-                              Kepatuhan Hari Ini
+                              {selectedJurnalPeriod === calendarPeriod ? 'Kepatuhan Hari Ini' : 'Keaktifan Periode'}
                            </span>
                            <div className="flex items-baseline gap-1">
                               <span className="text-lg sm:text-xl font-black text-amber-700 dark:text-amber-300">{aggregateKpis.persentaseKepatuhan}%</span>
                               <span className="text-[10px] font-bold text-amber-600">({aggregateKpis.sudahIsiCount}/{aggregateKpis.totalGuru})</span>
                            </div>
-                           <span className="text-[9px] text-amber-600/80 dark:text-amber-300/70 block truncate">Guru sudah input</span>
+                           <span className="text-[9px] text-amber-600/80 dark:text-amber-300/70 block truncate">
+                              {selectedJurnalPeriod === calendarPeriod ? 'Guru sudah input' : 'Guru ada catatan'}
+                           </span>
+                        </div>
+                     </div>
+
+                     {/* PEMILIH PERIODE & RIWAYAT BULAN SEBELUMNYA */}
+                     <div className="mb-3 p-3 rounded-xl bg-gradient-to-r from-emerald-50/80 via-teal-50/70 to-indigo-50/70 dark:from-emerald-950/30 dark:via-slate-900/60 dark:to-indigo-950/30 border border-emerald-200/80 dark:border-emerald-800/50 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                           <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1 mr-1">
+                              <History size={14} className="text-emerald-600 dark:text-emerald-400" />
+                              Periode Monitoring:
+                           </span>
+                           {availableJurnalPeriods.slice(0, 3).map(pk => {
+                              const isSel = selectedJurnalPeriod === pk;
+                              const isCurCal = pk === calendarPeriod;
+                              const isPay = pk === activePayrollPeriod;
+                              const tag = isCurCal ? 'Berjalan' : (isPay ? 'Periode Gaji' : 'Arsip');
+                              return (
+                                 <button
+                                    key={pk}
+                                    type="button"
+                                    onClick={() => { setSelectedJurnalPeriod(pk); setSelectedTeacherForLog(null); }}
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${isSel
+                                       ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                                       : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                                       }`}
+                                 >
+                                    <span>{getFormattedPeriod(pk)}</span>
+                                    <span className={`text-[9px] px-1.5 py-0.2 rounded font-extrabold ${isSel ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'}`}>
+                                       {tag}
+                                    </span>
+                                 </button>
+                              );
+                           })}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                           <select
+                              value={selectedJurnalPeriod}
+                              onChange={(e) => { setSelectedJurnalPeriod(e.target.value); setSelectedTeacherForLog(null); }}
+                              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                              title="Pilih periode bulan untuk melihat riwayat Jurnal KBM"
+                           >
+                              {availableJurnalPeriods.map(pk => {
+                                 const flags = [];
+                                 if (pk === calendarPeriod) flags.push('Bulan Berjalan');
+                                 if (pk === activePayrollPeriod) flags.push('Periode Gaji Aktif');
+                                 if (pk !== activePayrollPeriod && pk !== calendarPeriod) flags.push('Riwayat / Arsip');
+                                 return (
+                                    <option key={pk} value={pk}>
+                                       {getFormattedPeriod(pk)} ({flags.join(' • ')})
+                                    </option>
+                                 );
+                              })}
+                           </select>
+                           {isSelectedJurnalPayrollLocked && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[10px] font-bold">
+                                 <Lock size={11} /> Disetujui Kepsek (Terkunci)
+                              </span>
+                           )}
+                           {isViewingArchiveSnapshot && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                                 <History size={11} /> Mode Riwayat Arsip
+                              </span>
+                           )}
                         </div>
                      </div>
 
@@ -1942,7 +2142,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                               <th className="p-3 font-bold text-center">Eskul/Khusus</th>
                               <th className="p-3 font-bold text-center">Saldo Awal</th>
                               <th className="p-3 font-bold text-center">Total Realisasi</th>
-                              <th className="p-3 font-bold text-center">Status Hari Ini</th>
+                              <th className="p-3 font-bold text-center">{selectedJurnalPeriod === calendarPeriod ? 'Status Hari Ini' : 'Status Periode'}</th>
                               <th className="p-3 font-bold text-center w-36">Aksi Manajemen</th>
                            </tr>
                         </thead>
@@ -1994,32 +2194,48 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                                     </span>
                                  </td>
                                  <td className="p-3 text-center">
-                                    {item.hasToday ? (
-                                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
+                                    {selectedJurnalPeriod === calendarPeriod ? (
+                                       item.hasToday ? (
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
+                                             <CheckCircle size={12} />
+                                             <span>Sudah ({item.todayHours} JPL)</span>
+                                          </span>
+                                       ) : (
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-1 rounded-full border border-amber-200 dark:border-amber-800">
+                                             <AlertCircle size={12} />
+                                             <span>Belum Isi</span>
+                                          </span>
+                                       )
+                                    ) : item.entriesCount > 0 ? (
+                                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 px-2 py-1 rounded-full border border-indigo-200 dark:border-indigo-800">
                                           <CheckCircle size={12} />
-                                          <span>Sudah ({item.todayHours} JPL)</span>
+                                          <span>{item.entriesCount} Entri</span>
+                                       </span>
+                                    ) : item.summary.totalAkumulasi > 0 ? (
+                                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
+                                          <History size={12} />
+                                          <span>Arsip / Saldo</span>
                                        </span>
                                     ) : (
-                                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-1 rounded-full border border-amber-200 dark:border-amber-800">
-                                          <AlertCircle size={12} />
-                                          <span>Belum Isi</span>
+                                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-full">
+                                          <span>Kosong</span>
                                        </span>
                                     )}
                                  </td>
                                  <td className="p-3 text-center">
                                     <div className="flex items-center justify-center gap-1.5">
                                        <button
-                                          disabled={readOnly}
-                                          onClick={() => !readOnly && handleOpenSaldoAwalModal(item.teacher)}
+                                          disabled={isJurnalReadOnly}
+                                          onClick={() => !isJurnalReadOnly && handleOpenSaldoAwalModal(item.teacher)}
                                           className="p-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-200 dark:border-emerald-800 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                                          title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Set Saldo Awal Google Form'}
+                                          title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : isViewingArchiveSnapshot ? 'Arsip Tutup Buku (Hanya Baca)' : isSelectedJurnalPayrollLocked ? 'Periode Sudah Disetujui Kepsek (Terkunci)' : 'Set Saldo Awal Google Form'}
                                        >
-                                          {readOnly ? <Lock size={13} /> : <BookOpen size={14} />}
+                                          {isJurnalReadOnly ? <Lock size={13} /> : <BookOpen size={14} />}
                                        </button>
                                        <button
                                           onClick={() => handleOpenLogModal(item.teacher)}
                                           className="px-2.5 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 rounded-lg transition-colors border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                                          title={readOnly ? 'Lihat Rincian Entri Jurnal' : 'Lihat & Kelola Rincian Entri Jurnal'}
+                                          title={isJurnalReadOnly ? 'Lihat Rincian Entri Jurnal' : 'Lihat & Kelola Rincian Entri Jurnal'}
                                        >
                                           <Eye size={13} />
                                           <span>Log ({item.entriesCount})</span>
@@ -2049,15 +2265,21 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                                  <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100">{item.name}</h4>
                                  <span className="text-[10px] text-slate-400 font-mono">{item.nipy}</span>
                               </div>
-                              {item.hasToday ? (
-                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                                    <CheckCircle size={10} />
-                                    <span>Sudah ({item.todayHours} JPL)</span>
-                                 </span>
+                              {selectedJurnalPeriod === calendarPeriod ? (
+                                 item.hasToday ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                                       <CheckCircle size={10} />
+                                       <span>Sudah ({item.todayHours} JPL)</span>
+                                    </span>
+                                 ) : (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
+                                       <AlertCircle size={10} />
+                                       <span>Belum</span>
+                                    </span>
+                                 )
                               ) : (
-                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
-                                    <AlertCircle size={10} />
-                                    <span>Belum</span>
+                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-800">
+                                    <span>{item.entriesCount > 0 ? `${item.entriesCount} Entri` : (item.summary.totalAkumulasi > 0 ? 'Arsip' : 'Kosong')}</span>
                                  </span>
                               )}
                            </div>
@@ -2094,12 +2316,12 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, us
                               </div>
                               <div className="flex items-center gap-1.5">
                                  <button
-                                    disabled={readOnly}
-                                    onClick={() => !readOnly && handleOpenSaldoAwalModal(item.teacher)}
+                                    disabled={isJurnalReadOnly}
+                                    onClick={() => !isJurnalReadOnly && handleOpenSaldoAwalModal(item.teacher)}
                                     className="px-2 py-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 rounded-lg text-xs font-bold border border-emerald-200 dark:border-emerald-800 inline-flex items-center gap-1 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
-                                    title={readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Set Saldo Awal Google Form'}
+                                    title={isJurnalReadOnly ? 'Terkunci pada periode ini' : 'Set Saldo Awal Google Form'}
                                  >
-                                    {readOnly && <Lock size={11} />}
+                                    {isJurnalReadOnly && <Lock size={11} />}
                                     <span>Saldo Awal</span>
                                  </button>
                                  <button
