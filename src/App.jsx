@@ -937,8 +937,8 @@ export default function App() {
     const resetTimer = () => {
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => {
-        setUser(null); // Logout paksa
-        showAlert('🔒 SESI BERAKHIR\n\nAnda telah dikeluarkan secara otomatis karena tidak ada aktivitas selama 15 menit. Silakan login kembali demi keamanan data finansial.');
+        setUser(null); // Kunci layar sementara (payedu_session tetap tersimpan agar refresh 1x langsung masuk)
+        showAlert('🔒 SESI TERKUNCI OTOMATIS\n\nLayar aplikasi dikunci sementara karena tidak ada aktivitas selama 15 menit demi menjaga keamanan data Anda.\n\n💡 Cara Cepat Masuk Kembali:\nSilakan refresh halaman 1x (tarik layar ke bawah di HP atau tekan muat ulang di browser) untuk kembali masuk secara otomatis, atau silakan login ulang secara manual.');
       }, SESSION_TIMEOUT);
     };
 

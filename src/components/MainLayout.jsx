@@ -25,7 +25,7 @@ const RekapGajiView = React.lazy(() => import('../features/admin/RekapGajiView')
 const PortalGuruView = React.lazy(() => import('../features/portal/PortalGuruView'));
 
 import { calculatePayroll, isReadOnlyUser, safeStorageSet } from '../utils/payrollUtils';
-import { showAlert } from '../utils/dialogService';
+import { showAlert, showConfirm } from '../utils/dialogService';
 import { createTeacherPatchHandler, pushCloudData as pushToSupabase } from '../services/dbService';
 import { popAndCloseTopBackModal } from '../services/navigationService';
 
@@ -55,6 +55,21 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
   // Riwayat navigasi tab internal agar tombol Back HP tidak langsung keluar aplikasi
   const tabHistoryRef = useRef([rootInitialTab]);
   const [showExitToast, setShowExitToast] = useState(false);
+  const isConfirmingExitRef = useRef(false);
+  const isAllowingBrowserBackExitRef = useRef(false);
+
+  const handleConfirmLogout = useCallback(async () => {
+    const ok = await showConfirm({
+      title: 'Keluar Aplikasi',
+      message: 'Apakah Anda yakin ingin keluar dari aplikasi ini?\n\nAnda perlu memasukkan username dan kata sandi (atau sidik jari) kembali saat masuk nanti.',
+      variant: 'warning',
+      confirmText: 'Ya, Keluar',
+      cancelText: 'Batal'
+    });
+    if (ok) {
+      onLogout();
+    }
+  }, [onLogout]);
 
   // Inisialisasi state history browser pada saat aplikasi pertama kali dimuat
   useEffect(() => {
@@ -81,9 +96,11 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
 
   // Listener tombol fisik / gestur Back HP (popstate event)
   useEffect(() => {
-    let lastBackPress = 0;
-
     const onPopState = () => {
+      if (isAllowingBrowserBackExitRef.current) {
+        return;
+      }
+
       // 1. Prioritas Utama: Jika ada modal yang aktif terbuka di layar, tutup modal tersebut
       if (popAndCloseTopBackModal()) {
         window.history.pushState({ tab: activeTab, isAppNav: true }, '');
@@ -115,17 +132,29 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
       }
 
       // 5. Jika sudah berada di halaman awal (Beranda / Profil Guru / Dashboard Admin):
-      // Standar Android App: Tekan sekali lagi dalam 2 detik untuk keluar aplikasi
-      const now = Date.now();
-      if (now - lastBackPress < 2000) {
-        // User menekan back 2x berturut-turut -> izinkan keluar aplikasi
-        window.history.back();
-      } else {
-        lastBackPress = now;
-        window.history.pushState({ tab: rootInitialTab, isRoot: true, isAppNav: true }, '');
-        setShowExitToast(true);
-        setTimeout(() => setShowExitToast(false), 2000);
-      }
+      // Tampilkan dialog konfirmasi sebelum keluar dari aplikasi
+      if (isConfirmingExitRef.current) return;
+      isConfirmingExitRef.current = true;
+      showConfirm({
+        title: 'Keluar dari Aplikasi',
+        message: 'Apakah Anda yakin ingin keluar dan menutup halaman aplikasi ini?',
+        variant: 'warning',
+        confirmText: 'Ya, Keluar',
+        cancelText: 'Tetap di Aplikasi'
+      }).then((ok) => {
+        isConfirmingExitRef.current = false;
+        if (ok) {
+          isAllowingBrowserBackExitRef.current = true;
+          window.history.back();
+          setTimeout(() => {
+            try { window.close(); } catch { /* abaikan bila browser membatasi window.close */ }
+            setShowExitToast(true);
+            setTimeout(() => setShowExitToast(false), 2500);
+          }, 180);
+        } else {
+          window.history.pushState({ tab: rootInitialTab, isRoot: true, isAppNav: true }, '');
+        }
+      });
     };
 
     window.addEventListener('popstate', onPopState);
@@ -476,8 +505,8 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
           {/* Tombol Keluar Aplikasi di Paling Bawah Sidebar */}
           <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30 shrink-0">
             <button
-              onClick={onLogout}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 text-slate-600 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 group"
+              onClick={handleConfirmLogout}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 text-slate-600 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 group cursor-pointer"
             >
               <div className="p-2 rounded-xl flex items-center justify-center transition-all duration-300 group-hover:bg-red-100 dark:group-hover:bg-red-900/40 text-slate-400 group-hover:text-red-600 dark:group-hover:text-red-400">
                 <LogOut size={18} strokeWidth={2.5} className="group-hover:-translate-x-0.5 transition-transform" />
@@ -653,7 +682,10 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
                       )}
 
                       <button
-                        onClick={onLogout}
+                        onClick={() => {
+                          setIsProfileDropdownOpen(false);
+                          handleConfirmLogout();
+                        }}
                         className="w-full text-left px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2 transition-colors mt-1 border-t border-slate-100 dark:border-slate-700/50 font-bold cursor-pointer"
                       >
                         <LogOut size={16} />
@@ -808,7 +840,7 @@ export default function MainLayout({ user, onLogout, isDarkMode, toggleTheme, te
         {/* 📱 ANDROID NATIVE DOUBLE-BACK TOAST NOTIFICATION */}
         {showExitToast && (
           <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[300] bg-slate-900/90 dark:bg-slate-800/95 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl backdrop-blur-md border border-slate-700/80 animate-in fade-in slide-in-from-bottom-2 flex items-center gap-2 pointer-events-none">
-            <span>Tekan tombol kembali sekali lagi untuk keluar aplikasi</span>
+            <span>Tekan tombol kembali di HP Anda sekali lagi untuk menutup aplikasi</span>
           </div>
         )}
       </div>
