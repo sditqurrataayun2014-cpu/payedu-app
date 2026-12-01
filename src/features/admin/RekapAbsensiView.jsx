@@ -1382,7 +1382,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
           })}
         </div>
 
-        <div className="hidden md:block overflow-x-auto print-area print:overflow-visible relative p-2 pb-3 scrollbar-thin">
+        <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[380px] print-area print:max-h-none print:overflow-visible relative p-2 pb-3 scrollbar-thin">
           <table className="w-full text-left text-xs whitespace-nowrap min-w-max border-collapse border border-slate-300 dark:border-slate-600">
             <thead className="bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 sticky top-0 z-20 shadow-sm">
               <tr>

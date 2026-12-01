@@ -735,7 +735,7 @@ export default function DataGuruView({ teachers, setTeachers, user, saveAuditLog
           ))}
         </div>
 
-        <div className="hidden md:block overflow-x-auto scrollbar-thin">
+        <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[380px] scrollbar-thin print:max-h-none print:overflow-visible">
           <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
             <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 sticky top-0 z-10 shadow-sm">
               <tr>

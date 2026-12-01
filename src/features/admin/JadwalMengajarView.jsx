@@ -18,9 +18,9 @@ import { showAlert, showConfirm } from '../../utils/dialogService';
 
 export default function JadwalMengajarView({ teachers, setTeachers, settings, archives = [], user, isReadOnly = false }) {
    const readOnly = isReadOnly || isReadOnlyUser(user);
-   const [rawActiveTab, setRawActiveTab] = useState('roster');
-   const activeTab = (readOnly && rawActiveTab === 'insidental') ? 'roster' : rawActiveTab;
-   const setActiveTab = (tab) => setRawActiveTab((readOnly && tab === 'insidental') ? 'roster' : tab);
+   const [rawActiveTab, setRawActiveTab] = useState('monitoring_jurnal');
+   const activeTab = (readOnly && rawActiveTab === 'insidental') ? 'monitoring_jurnal' : rawActiveTab;
+   const setActiveTab = (tab) => setRawActiveTab((readOnly && tab === 'insidental') ? 'monitoring_jurnal' : tab);
    const [search, setSearch] = useState('');
    const [isSaving, setIsSaving] = useState(false);
 
@@ -1626,6 +1626,13 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
          {/* TABS NAVIGASI (KIRI DI DESKTOP, ATAS DI MOBILE) */}
          <div className="w-full xl:w-64 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex flex-row xl:flex-col overflow-x-auto xl:overflow-hidden xl:sticky xl:top-0 shrink-0 hide-scrollbar">
             <button 
+               onClick={() => setActiveTab('monitoring_jurnal')}
+               className={`flex-1 xl:flex-none p-2.5 sm:p-4 text-left font-bold transition-all border-b-4 xl:border-b-0 xl:border-l-4 ${activeTab === 'monitoring_jurnal' ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-500 xl:border-l-emerald-500' : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}
+            >
+               <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap text-xs sm:text-sm"><BookOpen size={16}/> Monitoring Jurnal KBM</div>
+               <p className="text-[10px] font-normal mt-1 opacity-80 hidden xl:block">Pantau kepatuhan jurnal, saldo transisi, & ekspor Excel.</p>
+            </button>
+            <button 
                onClick={() => setActiveTab('roster')}
                className={`flex-1 xl:flex-none p-2.5 sm:p-4 text-left font-bold transition-all border-b-4 xl:border-b-0 xl:border-l-4 ${activeTab === 'roster' ? 'bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 border-pink-500 xl:border-l-pink-500' : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}
             >
@@ -1642,13 +1649,6 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                  <ListPlus size={16}/> Input Massal {readOnly && <Lock size={12} className="ml-auto opacity-75" />}
                </div>
                <p className="text-[10px] font-normal mt-1 opacity-80 hidden xl:block">Tambahkan jam kegiatan non-rutin ke banyak guru sekaligus.</p>
-            </button>
-            <button 
-               onClick={() => setActiveTab('monitoring_jurnal')}
-               className={`flex-1 xl:flex-none p-2.5 sm:p-4 text-left font-bold transition-all border-b-4 xl:border-b-0 xl:border-l-4 ${activeTab === 'monitoring_jurnal' ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-500 xl:border-l-emerald-500' : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}
-            >
-               <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap text-xs sm:text-sm"><BookOpen size={16}/> Monitoring Jurnal KBM</div>
-               <p className="text-[10px] font-normal mt-1 opacity-80 hidden xl:block">Pantau kepatuhan jurnal, saldo transisi, & ekspor Excel.</p>
             </button>
             <button 
                onClick={() => setActiveTab('riwayat_massal')}
@@ -1753,7 +1753,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                      })}
                      </div>
 
-                     <div className="hidden md:block overflow-x-auto p-2 pb-4 touch-pan-x scroll-smooth scrollbar-thin print:overflow-visible">
+                     <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[380px] p-2 pb-4 touch-pan-x touch-pan-y scroll-smooth scrollbar-thin print:max-h-none print:overflow-visible">
                         <table className="w-full text-left text-sm whitespace-nowrap min-w-max border-collapse border border-slate-200 dark:border-slate-700">
                            <thead className="bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 sticky top-0 z-20 shadow-sm border-b border-slate-300 dark:border-slate-600">
                               <tr>
@@ -1856,7 +1856,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                               <input type="text" placeholder="Cari Guru..." value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-8 pr-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 outline-none dark:text-white" />
                            </div>
                         </div>
-                        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] scrollbar-thin p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                            {filtered.map(t => (
                               <label key={t.id} className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors ${selectedTeachers.includes(t.id) ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600'}`}>
                                  <input type="checkbox" checked={selectedTeachers.includes(t.id)} onChange={() => toggleTeacherSelection(t.id)} className="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
@@ -2127,7 +2127,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                      </div>
 
                   {/* Desktop Table View */}
-                  <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-xs scrollbar-thin print:overflow-visible">
+                  <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[360px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-xs scrollbar-thin print:max-h-none print:overflow-visible">
                      <table className="w-full text-left text-xs whitespace-nowrap min-w-max">
                         <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 shadow-xs">
                            <tr>
@@ -2404,7 +2404,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                       </div>
 
                       {/* Desktop Table (>= md) */}
-                      <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-sm scrollbar-thin print:overflow-visible">
+                      <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[340px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-sm scrollbar-thin print:max-h-none print:overflow-visible">
                           <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
                              <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 shadow-sm">
                                 <tr>

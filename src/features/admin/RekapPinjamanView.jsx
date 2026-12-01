@@ -396,7 +396,7 @@ export default function RekapPinjamanView({ teachers, setTeachers, onEditGaji, s
   };
 
   return (
-    <div className="flex flex-col gap-6 animate-in fade-in h-full relative pb-4 min-h-0">
+    <div className="flex flex-col gap-5 animate-in fade-in relative pb-6">
 
       {/* 🪄 NOTIFIKASI TOAST */}
       {notification.isOpen && (
@@ -906,7 +906,7 @@ export default function RekapPinjamanView({ teachers, setTeachers, onEditGaji, s
         </button>
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col flex-1 min-h-0">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col">
         <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 bg-slate-50 dark:bg-slate-900/50 shrink-0">
           <div className="flex items-center gap-2">
             <h3 className="text-sm sm:text-base font-bold dark:text-white flex items-center gap-2 shrink-0">
@@ -1026,9 +1026,9 @@ export default function RekapPinjamanView({ teachers, setTeachers, onEditGaji, s
         </div>
 
         {/* Tampilan Tabel Desktop (>= md) */}
-        <div className="hidden md:block overflow-x-auto flex-1 relative touch-pan-x scroll-smooth">
+        <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[380px] relative touch-pan-x touch-pan-y scroll-smooth scrollbar-thin print:max-h-none print:overflow-visible">
           <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
-            <thead className="bg-slate-100 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400 sticky top-0 z-10 shadow-sm border-b border-slate-200 dark:border-slate-700">
+            <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 sticky top-0 z-10 shadow-sm border-b border-slate-200 dark:border-slate-700">
               <tr>
                 <th className="p-4 font-bold">Nama Pegawai & Status</th>
                 <th className="p-4 font-bold">Keterangan Pinjaman</th>
