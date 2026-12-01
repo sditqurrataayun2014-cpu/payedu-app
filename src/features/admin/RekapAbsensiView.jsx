@@ -710,7 +710,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
   };
 
   return (
-    <div className="flex flex-col gap-6 animate-in fade-in h-full relative pb-4 min-h-0">
+    <div className="flex flex-col gap-4 animate-in fade-in relative pb-6">
 
       {/* MODAL KONFIRMASI RESET ABSEN */}
       {!readOnly && confirmReset && (
@@ -1126,17 +1126,17 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
         </div>
       )}
 
-      <div className="bg-gradient-to-r from-orange-600 to-amber-500 rounded-xl sm:rounded-2xl p-3.5 sm:p-6 text-white shadow-lg flex items-center justify-between shrink-0 relative overflow-hidden mb-3 sm:mb-5">
+      <div className="bg-gradient-to-r from-orange-600 to-amber-500 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 md:p-5 text-white shadow-lg flex items-center justify-between shrink-0 relative overflow-hidden">
         <div className="relative z-10">
-          <h1 className="text-lg sm:text-2xl font-bold mb-0.5 sm:mb-1 flex items-center gap-2 sm:gap-3"><FileText className="text-orange-100" size={22} /> Rekapitulasi Jam Mengajar</h1>
-          <p className="text-orange-50 text-xs sm:text-sm">Rincian jurnal harian (Tgl 1 - 31) dan evaluasi target wajib periode {bulan}.</p>
+          <h1 className="text-lg sm:text-xl md:text-[22px] font-bold mb-0.5 flex items-center gap-2 sm:gap-2.5"><FileText className="text-orange-100" size={20} /> Rekapitulasi Jam Mengajar</h1>
+          <p className="text-orange-50 text-xs sm:text-[13px]">Rincian jurnal harian (Tgl 1 - 31) dan evaluasi target wajib periode {bulan}.</p>
         </div>
-        <FileText size={100} className="absolute -right-6 -top-6 text-white/10 transform rotate-12 pointer-events-none hidden sm:block" />
+        <FileText size={84} className="absolute -right-4 -top-4 text-white/10 transform rotate-12 pointer-events-none hidden sm:block" />
       </div>
 
       {/* PEMISAHAN PERIODE: PERIODE PENGGAJIAN (MENUNGGU TUTUP BUKU) vs BULAN KALENDER BERJALAN */}
       {(availablePeriods.length > 1 || isPeriodLocked) && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 p-3 sm:p-3.5 shadow-xs flex flex-col gap-2.5 shrink-0 mb-3 sm:mb-5 no-print">
+        <div className="bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 p-2.5 sm:p-3 shadow-xs flex flex-col gap-2 shrink-0 no-print">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
               {availablePeriods.map(pk => {
@@ -1189,48 +1189,48 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
       )}
 
       {/* TAMBAHAN: Kartu Statistik Ringkasan Absensi (INTERAKTIF) */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-4 md:gap-6 mb-3 sm:mb-5">
-        <div onClick={() => setActiveFilter('all')} className={`cursor-pointer transition-all duration-300 hover:-translate-y-1 bg-white dark:bg-slate-800 p-2 sm:p-5 rounded-xl sm:rounded-2xl shadow-sm border ${activeFilter === 'all' ? 'border-blue-500 ring-2 sm:ring-4 ring-blue-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-blue-300'} flex flex-col justify-center relative overflow-hidden group`}>
-          <p className="text-[9px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 sm:mb-2 relative z-10 truncate">Total Realisasi</p>
-          <div className="flex items-baseline gap-1 sm:gap-2 relative z-10">
-            <h4 className="text-base sm:text-3xl font-extrabold text-blue-600 dark:text-blue-400">{stats.totalJam}</h4>
-            <span className="text-[10px] sm:text-sm font-bold text-blue-500">JPL</span>
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-3.5 md:gap-4">
+        <div onClick={() => setActiveFilter('all')} className={`cursor-pointer transition-all duration-300 hover:-translate-y-0.5 bg-white dark:bg-slate-800 p-2 sm:p-3.5 md:p-4 rounded-xl sm:rounded-2xl shadow-sm border ${activeFilter === 'all' ? 'border-blue-500 ring-2 sm:ring-4 ring-blue-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-blue-300'} flex flex-col justify-center relative overflow-hidden group`}>
+          <p className="text-[9px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-0.5 sm:mb-1 relative z-10 truncate">Total Realisasi</p>
+          <div className="flex items-baseline gap-1 sm:gap-1.5 relative z-10">
+            <h4 className="text-base sm:text-xl md:text-2xl font-extrabold text-blue-600 dark:text-blue-400">{stats.totalJam}</h4>
+            <span className="text-[10px] sm:text-xs font-bold text-blue-500">JPL</span>
           </div>
           <div className="absolute -right-4 -bottom-4 bg-blue-50 dark:bg-blue-900/30 w-16 h-16 sm:w-20 sm:h-20 rounded-full blur-xl group-hover:bg-blue-100 dark:group-hover:bg-blue-900/50 transition-colors"></div>
-          {activeFilter === 'all' && <div className="absolute top-2 right-2 sm:top-4 sm:right-4"><CheckCircle size={14} className="text-blue-500" /></div>}
+          {activeFilter === 'all' && <div className="absolute top-2 right-2 sm:top-3 sm:right-3"><CheckCircle size={14} className="text-blue-500" /></div>}
         </div>
 
-        <div onClick={() => setActiveFilter(activeFilter === 'kurang_jam' ? 'all' : 'kurang_jam')} className={`cursor-pointer transition-all duration-300 hover:-translate-y-1 bg-white dark:bg-slate-800 p-2 sm:p-5 rounded-xl sm:rounded-2xl shadow-sm border ${activeFilter === 'kurang_jam' ? 'border-amber-500 ring-2 sm:ring-4 ring-amber-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-amber-300'} flex flex-col justify-center relative group`}>
+        <div onClick={() => setActiveFilter(activeFilter === 'kurang_jam' ? 'all' : 'kurang_jam')} className={`cursor-pointer transition-all duration-300 hover:-translate-y-0.5 bg-white dark:bg-slate-800 p-2 sm:p-3.5 md:p-4 rounded-xl sm:rounded-2xl shadow-sm border ${activeFilter === 'kurang_jam' ? 'border-amber-500 ring-2 sm:ring-4 ring-amber-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-amber-300'} flex flex-col justify-center relative group`}>
           <div className="flex items-start justify-between relative z-10">
             <div>
-              <p className="text-[9px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 sm:mb-2 truncate">Kurang Jam</p>
-              <div className="flex items-baseline gap-1 sm:gap-2">
-                <h4 className="text-base sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400">{stats.kurangJam}</h4>
-                <span className="text-[10px] sm:text-sm font-bold text-slate-500">Org</span>
+              <p className="text-[9px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Kurang Jam</p>
+              <div className="flex items-baseline gap-1 sm:gap-1.5">
+                <h4 className="text-base sm:text-xl md:text-2xl font-extrabold text-amber-600 dark:text-amber-400">{stats.kurangJam}</h4>
+                <span className="text-[10px] sm:text-xs font-bold text-slate-500">Org</span>
               </div>
             </div>
-            <div className={`p-1.5 sm:p-2 rounded-full transition-colors ${activeFilter === 'kurang_jam' ? 'bg-amber-500 text-white' : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 group-hover:bg-amber-100'} ${stats.kurangJam === 0 ? 'opacity-30' : ''}`}><AlertCircle size={16} className="sm:hidden" /><AlertCircle size={20} className="hidden sm:block" /></div>
+            <div className={`p-1.5 sm:p-2 rounded-full transition-colors ${activeFilter === 'kurang_jam' ? 'bg-amber-500 text-white' : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 group-hover:bg-amber-100'} ${stats.kurangJam === 0 ? 'opacity-30' : ''}`}><AlertCircle size={15} className="sm:hidden" /><AlertCircle size={18} className="hidden sm:block" /></div>
           </div>
-          {activeFilter === 'kurang_jam' && <div className="absolute top-0 right-0 w-8 h-8 sm:w-10 sm:h-10 bg-amber-500/10 rounded-bl-full border-b border-l border-amber-500/20"></div>}
+          {activeFilter === 'kurang_jam' && <div className="absolute top-0 right-0 w-7 h-7 sm:w-9 sm:h-9 bg-amber-500/10 rounded-bl-full border-b border-l border-amber-500/20"></div>}
         </div>
 
-        <div onClick={() => setActiveFilter(activeFilter === 'sering_telat' ? 'all' : 'sering_telat')} className={`cursor-pointer transition-all duration-300 hover:-translate-y-1 bg-white dark:bg-slate-800 p-2 sm:p-5 rounded-xl sm:rounded-2xl shadow-sm border ${activeFilter === 'sering_telat' ? 'border-red-500 ring-2 sm:ring-4 ring-red-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-red-300'} flex flex-col justify-center relative group`}>
+        <div onClick={() => setActiveFilter(activeFilter === 'sering_telat' ? 'all' : 'sering_telat')} className={`cursor-pointer transition-all duration-300 hover:-translate-y-0.5 bg-white dark:bg-slate-800 p-2 sm:p-3.5 md:p-4 rounded-xl sm:rounded-2xl shadow-sm border ${activeFilter === 'sering_telat' ? 'border-red-500 ring-2 sm:ring-4 ring-red-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-red-300'} flex flex-col justify-center relative group`}>
           <div className="flex items-start justify-between relative z-10">
             <div>
-              <p className="text-[9px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 sm:mb-2 truncate">Disiplin (&gt;10x)</p>
-              <div className="flex items-baseline gap-1 sm:gap-2">
-                <h4 className="text-base sm:text-3xl font-extrabold text-red-600 dark:text-red-400">{stats.seringTelat}</h4>
-                <span className="text-[10px] sm:text-sm font-bold text-slate-500">Org</span>
+              <p className="text-[9px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Disiplin (&gt;10x)</p>
+              <div className="flex items-baseline gap-1 sm:gap-1.5">
+                <h4 className="text-base sm:text-xl md:text-2xl font-extrabold text-red-600 dark:text-red-400">{stats.seringTelat}</h4>
+                <span className="text-[10px] sm:text-xs font-bold text-slate-500">Org</span>
               </div>
             </div>
-            <div className={`p-1.5 sm:p-2 rounded-full transition-colors ${activeFilter === 'sering_telat' ? 'bg-red-500 text-white' : 'bg-red-50 dark:bg-red-900/30 text-red-600 group-hover:bg-red-100'} ${stats.seringTelat === 0 ? 'opacity-30' : ''}`}><Clock size={16} className="sm:hidden" /><Clock size={20} className="hidden sm:block" /></div>
+            <div className={`p-1.5 sm:p-2 rounded-full transition-colors ${activeFilter === 'sering_telat' ? 'bg-red-500 text-white' : 'bg-red-50 dark:bg-red-900/30 text-red-600 group-hover:bg-red-100'} ${stats.seringTelat === 0 ? 'opacity-30' : ''}`}><Clock size={15} className="sm:hidden" /><Clock size={18} className="hidden sm:block" /></div>
           </div>
-          {activeFilter === 'sering_telat' && <div className="absolute top-0 right-0 w-8 h-8 sm:w-10 sm:h-10 bg-red-500/10 rounded-bl-full border-b border-l border-red-500/20"></div>}
+          {activeFilter === 'sering_telat' && <div className="absolute top-0 right-0 w-7 h-7 sm:w-9 sm:h-9 bg-red-500/10 rounded-bl-full border-b border-l border-red-500/20"></div>}
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col flex-1 min-h-0">
-        <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 shrink-0">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col">
+        <div className="p-2.5 sm:p-3.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-3 shrink-0">
           <div className="relative w-full max-w-md flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="relative flex-1 min-w-[160px]">
               <Search className="absolute left-2.5 top-2 text-slate-400" size={15} />
@@ -1382,34 +1382,34 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
           })}
         </div>
 
-        <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[380px] flex-1 print-area print:max-h-none print:overflow-visible relative p-2 pb-4 scrollbar-thin">
-          <table className="w-full text-left text-sm whitespace-nowrap min-w-max border-collapse border-2 border-slate-400 dark:border-slate-500">
+        <div className="hidden md:block overflow-x-auto print-area print:overflow-visible relative p-2 pb-3 scrollbar-thin">
+          <table className="w-full text-left text-xs whitespace-nowrap min-w-max border-collapse border border-slate-300 dark:border-slate-600">
             <thead className="bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 sticky top-0 z-20 shadow-sm">
               <tr>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center w-12 md:sticky md:left-0 bg-slate-200 dark:bg-slate-800 z-30">
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center w-10 md:sticky md:left-0 bg-slate-200 dark:bg-slate-800 z-30 text-[11px]">
                   No
                 </th>
-                <th className="p-4 font-bold border border-slate-400 dark:border-slate-500 md:sticky md:left-12 bg-slate-200 dark:bg-slate-800 z-30 shadow-[1px_0_0_rgba(0,0,0,0.1)]">
+                <th className="px-2.5 py-2 font-bold border border-slate-300 dark:border-slate-600 md:sticky md:left-10 bg-slate-200 dark:bg-slate-800 z-30 shadow-[1px_0_0_rgba(0,0,0,0.08)] text-[11px] min-w-[165px]">
                   Nama Guru
                 </th>
                 {/* Render Header Tanggal 1-31 */}
                 {Array.from({ length: 31 }, (_, i) => (
-                  <th key={i} className="p-2 font-bold border border-slate-400 dark:border-slate-500 text-center text-[11px] min-w-[32px] bg-slate-100 dark:bg-slate-700/80">
+                  <th key={i} className="px-1 py-1.5 font-bold border border-slate-300 dark:border-slate-600 text-center text-[10px] min-w-[26px] bg-slate-100 dark:bg-slate-700/80">
                     {i + 1}
                   </th>
                 ))}
-                <th className="p-2 font-bold border border-slate-400 dark:border-slate-500 text-center bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400" title="Tambahan Jam Mengajar">Jam +</th>
-                <th className="p-2 font-bold border border-slate-400 dark:border-slate-500 text-center bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400" title="Kegiatan Insidental Terjadwal">Insidental</th>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center bg-slate-200 dark:bg-slate-800 text-blue-700 dark:text-blue-400">Total</th>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center bg-slate-200 dark:bg-slate-800">Wajib</th>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center bg-slate-200 dark:bg-slate-800 text-purple-700 dark:text-purple-500" title="Jabatan Setara Jam Mengajar">JSJM</th>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center bg-slate-200 dark:bg-slate-800">Selisih</th>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center bg-slate-200 dark:bg-slate-800 text-red-600 dark:text-red-400">Telat</th>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center bg-slate-200 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400">Tepat Waktu</th>
-                <th className="p-3 font-bold border border-slate-400 dark:border-slate-500 text-center md:sticky md:right-0 bg-slate-200 dark:bg-slate-800 z-30 shadow-[-1px_0_0_rgba(0,0,0,0.1)] no-print">Aksi</th>
+                <th className="px-1.5 py-1.5 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400" title="Tambahan Jam Mengajar">Jam +</th>
+                <th className="px-1.5 py-1.5 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400" title="Kegiatan Insidental Terjadwal">Insidental</th>
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-slate-200 dark:bg-slate-800 text-blue-700 dark:text-blue-400">Total</th>
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-slate-200 dark:bg-slate-800">Wajib</th>
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-slate-200 dark:bg-slate-800 text-purple-700 dark:text-purple-500" title="Jabatan Setara Jam Mengajar">JSJM</th>
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-slate-200 dark:bg-slate-800">Selisih</th>
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-slate-200 dark:bg-slate-800 text-red-600 dark:text-red-400">Telat</th>
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] bg-slate-200 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400">Tepat Waktu</th>
+                <th className="px-2 py-2 font-bold border border-slate-300 dark:border-slate-600 text-center text-[11px] md:sticky md:right-0 bg-slate-200 dark:bg-slate-800 z-30 shadow-[-1px_0_0_rgba(0,0,0,0.08)] no-print">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-300 dark:divide-slate-600">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {filtered.map((t, idx) => {
                 const periodData = getTeacherPeriodData(t, selectedPeriod, settings);
                 const wajib = periodData.jamMengajar?.wajib !== undefined && periodData.jamMengajar?.wajib !== '' ? Number(periodData.jamMengajar.wajib) : (t.status === 'Tetap' ? 60 : 0);
@@ -1444,26 +1444,26 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
 
                 return (
                   <tr key={t.id} className={`${rowBgClass} transition-colors group`}>
-                    <td className={`p-2 text-center font-bold text-slate-500 dark:text-slate-400 text-xs w-12 md:sticky md:left-0 z-10 border border-slate-400 dark:border-slate-500 ${stickyBgClass}`}>
+                    <td className={`px-2 py-1.5 text-center font-bold text-slate-500 dark:text-slate-400 text-[11px] w-10 md:sticky md:left-0 z-10 border border-slate-300 dark:border-slate-600 ${stickyBgClass}`}>
                       {idx + 1}
                     </td>
-                    <td className={`p-3 md:sticky md:left-12 z-10 border border-slate-400 dark:border-slate-500 shadow-[1px_0_0_rgba(0,0,0,0.05)] ${stickyBgClass}`}>
-                      <div className="font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap flex items-center gap-1.5">
-                        {isLateOften && <Clock size={12} className="text-red-500 flex-shrink-0" title="Sering Telat" />}
-                        {isUnderperforming && !isLateOften && <AlertCircle size={12} className="text-amber-500 flex-shrink-0" title="Kurang Jam" />}
+                    <td className={`px-2.5 py-1.5 md:sticky md:left-10 z-10 border border-slate-300 dark:border-slate-600 shadow-[1px_0_0_rgba(0,0,0,0.05)] ${stickyBgClass}`}>
+                      <div className="font-bold text-xs text-slate-800 dark:text-slate-200 whitespace-nowrap flex items-center gap-1.5">
+                        {isLateOften && <Clock size={11} className="text-red-500 flex-shrink-0" title="Sering Telat" />}
+                        {isUnderperforming && !isLateOften && <AlertCircle size={11} className="text-amber-500 flex-shrink-0" title="Kurang Jam" />}
                         {t.name}
                       </div>
-                      <div className="text-[10px] text-slate-500 mt-0.5 ml-4">{t.nipy}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">{t.nipy}</div>
                     </td>
 
                     {/* Render Kolom Harian 1-31 */}
                     {dailyData.map((jam, i) => (
-                      <td key={i} className={`p-1 text-center font-bold border border-slate-400 dark:border-slate-500 text-[11px] ${jam === 'S' ? 'text-amber-600 bg-amber-50/50 dark:bg-amber-900/20' : jam === 'I' ? 'text-blue-600 bg-blue-50/50 dark:bg-blue-900/20' : jam === 'A' ? 'text-red-600 bg-red-50/50 dark:bg-red-900/20' : 'text-slate-700 dark:text-slate-300'}`}>
+                      <td key={i} className={`px-0.5 py-1 text-center font-bold border border-slate-300 dark:border-slate-600 text-[10px] ${jam === 'S' ? 'text-amber-600 bg-amber-50/50 dark:bg-amber-900/20' : jam === 'I' ? 'text-blue-600 bg-blue-50/50 dark:bg-blue-900/20' : jam === 'A' ? 'text-red-600 bg-red-50/50 dark:bg-red-900/20' : 'text-slate-700 dark:text-slate-300'}`}>
                         {jam}
                       </td>
                     ))}
 
-                    <td className="p-1.5 text-center border border-slate-400 dark:border-slate-500 bg-emerald-50/30 dark:bg-emerald-900/10 align-middle">
+                    <td className="p-1 text-center border border-slate-300 dark:border-slate-600 bg-emerald-50/30 dark:bg-emerald-900/10 align-middle">
                       <input
                         type="number"
                         min="0"
@@ -1471,20 +1471,20 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         readOnly={isEditingDisabled}
                         value={periodData.jamMengajar?.jamPlus !== undefined ? periodData.jamMengajar?.jamPlus : ''}
                         onChange={(e) => handleInlineJamPlusChange(t.id, e.target.value)}
-                        className="w-12 p-1.5 text-center border border-emerald-300 dark:border-emerald-600 rounded-lg bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 font-bold focus:ring-2 focus:ring-emerald-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed"
+                        className="w-11 px-1 py-1 text-xs text-center border border-emerald-300 dark:border-emerald-600 rounded-md bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 font-bold focus:ring-2 focus:ring-emerald-500 outline-none m-auto block shadow-2xs transition-all disabled:opacity-75 disabled:cursor-not-allowed"
                         title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Tambahan Jam Mengajar'}
                         placeholder="0"
                       />
                     </td>
 
-                    <td className="p-3 text-center font-bold text-base border border-slate-400 dark:border-slate-500 text-blue-700 dark:text-blue-400 bg-blue-50/30 dark:bg-blue-900/10" title="Total Jam dari Kegiatan Insidental">
+                    <td className="px-2 py-1.5 text-center font-bold text-xs sm:text-[13px] border border-slate-300 dark:border-slate-600 text-blue-700 dark:text-blue-400 bg-blue-50/30 dark:bg-blue-900/10" title="Total Jam dari Kegiatan Insidental">
                       {tInsidentalJam}
                     </td>
 
-                    <td className="p-3 text-center font-black text-base border border-slate-400 dark:border-slate-500 text-blue-700 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-900/20">
+                    <td className="px-2 py-1.5 text-center font-black text-xs sm:text-[13px] border border-slate-300 dark:border-slate-600 text-blue-700 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-900/20">
                       {real}
                     </td>
-                    <td className="p-1.5 text-center border border-slate-400 dark:border-slate-500 bg-white/50 dark:bg-slate-800/50 align-middle">
+                    <td className="p-1 text-center border border-slate-300 dark:border-slate-600 bg-white/50 dark:bg-slate-800/50 align-middle">
                       <input
                         type="number"
                         min="0"
@@ -1492,12 +1492,12 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         readOnly={isEditingDisabled}
                         value={periodData.jamMengajar?.wajib !== undefined ? periodData.jamMengajar?.wajib : (t.status === 'Tetap' ? 60 : 0)}
                         onChange={(e) => handleInlineWajibChange(t.id, e.target.value)}
-                        className="w-14 p-1.5 text-center border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold focus:ring-2 focus:ring-blue-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed"
+                        className="w-12 px-1 py-1 text-xs text-center border border-slate-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold focus:ring-2 focus:ring-blue-500 outline-none m-auto block shadow-2xs transition-all disabled:opacity-75 disabled:cursor-not-allowed"
                         title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Edit jumlah target wajib secara langsung'}
                         placeholder="0"
                       />
                     </td>
-                    <td className="p-1.5 text-center border border-slate-400 dark:border-slate-500 bg-purple-50/30 dark:bg-purple-900/10 align-middle">
+                    <td className="p-1 text-center border border-slate-300 dark:border-slate-600 bg-purple-50/30 dark:bg-purple-900/10 align-middle">
                       <input
                         type="number"
                         min="0"
@@ -1505,16 +1505,16 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         readOnly={isEditingDisabled}
                         value={periodData.jamMengajar?.jsjm !== undefined ? periodData.jamMengajar?.jsjm : ''}
                         onChange={(e) => handleInlineJsjmChange(t.id, e.target.value)}
-                        className="w-14 p-1.5 text-center border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-400 font-bold focus:ring-2 focus:ring-purple-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed"
+                        className="w-12 px-1 py-1 text-xs text-center border border-slate-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-400 font-bold focus:ring-2 focus:ring-purple-500 outline-none m-auto block shadow-2xs transition-all disabled:opacity-75 disabled:cursor-not-allowed"
                         title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Jabatan Setara Jam Mengajar'}
                         placeholder="0"
                       />
                     </td>
-                    <td className={`p-3 text-center font-bold text-base border border-slate-400 dark:border-slate-500 ${selisih < 0 ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/10' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                    <td className={`px-2 py-1.5 text-center font-bold text-xs sm:text-[13px] border border-slate-300 dark:border-slate-600 ${selisih < 0 ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/10' : 'text-emerald-600 dark:text-emerald-400'}`}>
                       {selisih > 0 ? `+${selisih}` : selisih}
                     </td>
-                    <td className={`p-1.5 text-center border border-slate-400 dark:border-slate-500 align-middle ${isLateOften ? 'bg-red-100/50 dark:bg-red-900/30' : 'bg-red-50/30 dark:bg-red-900/10'}`}>
-                      <div className="flex flex-col items-center justify-center gap-1 py-0.5">
+                    <td className={`p-1 text-center border border-slate-300 dark:border-slate-600 align-middle ${isLateOften ? 'bg-red-100/50 dark:bg-red-900/30' : 'bg-red-50/30 dark:bg-red-900/10'}`}>
+                      <div className="flex flex-col items-center justify-center gap-0.5 py-0.5">
                         <input
                           type="number"
                           min="0"
@@ -1522,7 +1522,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                           readOnly={isEditingDisabled}
                           value={periodData.disiplin?.telat !== undefined ? periodData.disiplin?.telat : 0}
                           onChange={(e) => handleInlineTelatChange(t.id, e.target.value)}
-                          className={`w-14 p-1.5 text-center border rounded-lg bg-white dark:bg-slate-800 font-bold focus:ring-2 focus:ring-red-500 outline-none m-auto block shadow-sm transition-all disabled:opacity-75 disabled:cursor-not-allowed ${isLateOften ? 'border-red-500 text-red-600 dark:text-red-400' : 'border-red-300 dark:border-red-700 text-red-600 dark:text-red-400'}`}
+                          className={`w-12 px-1 py-1 text-xs text-center border rounded-md bg-white dark:bg-slate-800 font-bold focus:ring-2 focus:ring-red-500 outline-none m-auto block shadow-2xs transition-all disabled:opacity-75 disabled:cursor-not-allowed ${isLateOften ? 'border-red-500 text-red-600 dark:text-red-400' : 'border-red-300 dark:border-red-700 text-red-600 dark:text-red-400'}`}
                           title={isEditingDisabled ? 'Terkunci pada periode ini' : 'Edit manual jumlah keterlambatan (dapat diubah bebas oleh Admin)'}
                           placeholder="0"
                         />
@@ -1538,16 +1538,16 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                                   type="button"
                                   disabled={isEditingDisabled}
                                   onClick={() => handleInlineTelatChange(t.id, pLate)}
-                                  className="text-[10px] text-amber-800 dark:text-amber-300 bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 px-1.5 py-0.5 rounded font-bold transition-colors cursor-pointer flex items-center gap-0.5 shadow-xs whitespace-nowrap disabled:opacity-55 disabled:cursor-not-allowed"
+                                  className="text-[9px] text-amber-800 dark:text-amber-300 bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 px-1.5 py-0.5 rounded font-bold transition-colors cursor-pointer flex items-center gap-0.5 shadow-2xs whitespace-nowrap disabled:opacity-55 disabled:cursor-not-allowed"
                                   title={isEditingDisabled ? 'Terkunci pada periode ini' : `Presensi Guru mencatat ${pLate}x keterlambatan. Klik untuk langsung menerapkan nilai ini.`}
                                 >
-                                  ⚡ Presensi: {pLate}x
+                                  ⚡ {pLate}x
                                 </button>
                               );
                             } else {
                               return (
-                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold whitespace-nowrap" title="Nilai sudah sinkron dengan Presensi Guru">
-                                  ✓ Presensi ({pLate}x)
+                                <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold whitespace-nowrap" title="Nilai sudah sinkron dengan Presensi Guru">
+                                  ✓ ({pLate}x)
                                 </span>
                               );
                             }
@@ -1562,24 +1562,24 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         })()}
                       </div>
                     </td>
-                    <td className="p-3 text-center font-black text-emerald-700 dark:text-emerald-400 border border-slate-400 dark:border-slate-500 bg-emerald-50/50 dark:bg-emerald-900/20 text-lg">
+                    <td className="px-2 py-1.5 text-center font-extrabold text-emerald-700 dark:text-emerald-400 border border-slate-300 dark:border-slate-600 bg-emerald-50/50 dark:bg-emerald-900/20 text-xs sm:text-sm">
                       {tepatWaktu}
                     </td>
-                    <td className={`p-2 text-center border border-slate-400 dark:border-slate-500 md:sticky md:right-0 z-10 shadow-[-1px_0_0_rgba(0,0,0,0.05)] no-print ${stickyBgClass}`}>
+                    <td className={`px-1.5 py-1.5 text-center border border-slate-300 dark:border-slate-600 md:sticky md:right-0 z-10 shadow-[-1px_0_0_rgba(0,0,0,0.05)] no-print ${stickyBgClass}`}>
                       <button
                         onClick={() => handleOpenEdit(t)}
                         disabled={isEditingDisabled}
-                        className="p-1.5 bg-white hover:bg-blue-50 text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/30 dark:text-blue-400 rounded-md transition-colors shadow-sm border border-slate-300 dark:border-slate-600 flex items-center justify-center mx-auto disabled:opacity-45 disabled:cursor-not-allowed"
+                        className="p-1.5 bg-white hover:bg-blue-50 text-blue-600 dark:bg-slate-800 dark:hover:bg-blue-900/30 dark:text-blue-400 rounded-md transition-colors shadow-2xs border border-slate-300 dark:border-slate-600 flex items-center justify-center mx-auto disabled:opacity-45 disabled:cursor-not-allowed"
                         title={isPeriodLocked ? 'Periode sudah disahkan (Approved) — terkunci' : readOnly ? 'Terkunci (Akses Read-Only Yayasan)' : 'Edit Manual Jam & Telat'}
                       >
-                        {isEditingDisabled ? <Lock size={15} /> : <Edit size={16} />}
+                        {isEditingDisabled ? <Lock size={14} /> : <Edit size={14} />}
                       </button>
                     </td>
                   </tr>
                 );
               })}
               {filtered.length === 0 && (
-                <tr><td colSpan="39" className="p-8 text-center text-slate-500 border border-slate-400 dark:border-slate-500">Tidak ada data pegawai ditemukan.</td></tr>
+                <tr><td colSpan="39" className="p-8 text-center text-slate-500 border border-slate-300 dark:border-slate-600">Tidak ada data pegawai ditemukan.</td></tr>
               )}
             </tbody>
           </table>

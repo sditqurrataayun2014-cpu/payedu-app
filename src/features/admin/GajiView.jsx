@@ -239,7 +239,7 @@ export default function GajiView({ teachers, setTeachers, externalSelectedId, se
   });
 
   return (
-    <div className="flex flex-col gap-6 animate-in fade-in h-full relative pb-4 min-h-0">
+    <div className="flex flex-col gap-5 animate-in fade-in relative pb-6">
 
       {/* 🪄 MODAL BARU: POTONGAN MASSAL DENGAN EXCEPTION LIST */}
       {!readOnly && isMassPotonganOpen && (
@@ -396,9 +396,9 @@ export default function GajiView({ teachers, setTeachers, externalSelectedId, se
         <Calculator size={100} className="absolute -right-6 -top-6 text-white/10 transform -rotate-12 pointer-events-none hidden sm:block" />
       </div>
 
-      <div className="flex flex-col md:flex-row gap-6 flex-1 min-h-0">
+      <div className="flex flex-col md:flex-row gap-6 items-start">
         {/* 🪄 PERBAIKAN RESPONSIVE: Sidebar Tab Menu diubah jadi Dropdown elegan di Mobile */}
-        <div className="w-full md:w-56 lg:w-64 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col shrink-0">
+        <div className="w-full md:w-56 lg:w-64 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex flex-col shrink-0 md:sticky md:top-0">
 
           {/* Header Sidebar Desktop */}
           <div className="p-4 font-bold text-slate-800 dark:text-white border-b border-slate-100 dark:border-slate-700 hidden md:flex items-center gap-2 sticky top-0 bg-white dark:bg-slate-800 z-10 rounded-t-xl">
@@ -425,7 +425,7 @@ export default function GajiView({ teachers, setTeachers, externalSelectedId, se
           </div>
 
           {/* Menu Vertikal Desktop */}
-          <div className="hidden md:flex flex-col overflow-y-auto max-h-[calc(100vh-260px)] scrollbar-thin">
+          <div className="hidden md:flex flex-col overflow-y-auto max-h-[calc(100vh-180px)] scrollbar-thin">
             {tabMenus.map(tab => (
               <button
                 key={tab.id}
@@ -440,7 +440,7 @@ export default function GajiView({ teachers, setTeachers, externalSelectedId, se
         </div>
 
         {/* Main Content Area */}
-        <div className="flex-1 flex flex-col bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden min-h-0">
+        <div className="flex-1 w-full min-w-0 flex flex-col bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
           {/* Header Input Area */}
           <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0">
             <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
@@ -478,7 +478,7 @@ export default function GajiView({ teachers, setTeachers, externalSelectedId, se
           </div>
 
           {/* List Pegawai */}
-          <div className="flex-1 overflow-y-auto md:max-h-[calc(100vh-270px)] md:min-h-[380px] scrollbar-thin p-4 md:p-6 space-y-4">
+          <div className="p-4 md:p-6 space-y-4">
             <div className="bg-emerald-50/50 dark:bg-emerald-900/10 border-l-4 border-emerald-500 p-3 rounded-r-lg mb-6 sticky top-0 z-10 backdrop-blur-md">
               <p className="text-sm font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider">{readOnly ? 'MODE PANTAU (READ-ONLY):' : 'INPUT MODE:'} {tabMenus.find(m => m.id === activeTabGaji)?.label.toUpperCase()}</p>
               <p className="text-[11px] text-emerald-600 dark:text-emerald-500 mt-0.5">{readOnly ? 'Akses Yayasan hanya dapat melihat rincian komponen gaji tanpa melakukan perubahan.' : 'Perubahan yang Anda ketik akan otomatis tersimpan.'}</p>

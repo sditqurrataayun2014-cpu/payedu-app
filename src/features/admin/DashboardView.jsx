@@ -103,13 +103,10 @@ export default function DashboardView({ teachers, user, settings, setSettings, a
   // TAMBAHAN: Kalkulasi Metrik Peringatan (Alerts)
   const alerts = useMemo(() => {
     let lateTeachers = 0;
-    let totalUnpaidLoans = 0;
     activeTeachers.forEach(t => {
       if ((t.payroll?.disiplin?.telat || 0) >= 3) lateTeachers++;
-      const loans = t.payroll?.potonganLainnya?.filter(p => p.ket.toLowerCase().match(/kasbon|koperasi|pinjaman/)) || [];
-      loans.forEach(l => totalUnpaidLoans += (l.sisaHutang !== undefined ? l.sisaHutang : l.nominal * 4));
     });
-    return { lateTeachers, totalUnpaidLoans };
+    return { lateTeachers };
   }, [activeTeachers]);
 
   // 🪄 FIX NO 5: Menggunakan Gaji Kotor (Gross Pay) murni untuk Visualisasi Tren Pengeluaran Gaji
@@ -515,33 +512,20 @@ export default function DashboardView({ teachers, user, settings, setSettings, a
       )}
 
       {/* METRIK PERINGATAN CERDAS (SMART ALERTS) - DIPERBARUI: Tampil juga untuk Kepsek & Yayasan */}
-      {(user?.role === 'admin' || user?.role === 'Kepala Sekolah' || user?.role === 'Yayasan') && (alerts.lateTeachers > 0 || alerts.totalUnpaidLoans > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-3 mb-2.5">
-          {alerts.lateTeachers > 0 && (
-            <div onClick={onAbsensiAlertClick} className="cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-all duration-300 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/50 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center gap-2.5 sm:gap-4 shadow-sm animate-in fade-in zoom-in-95 group">
-              <div className="p-2 sm:p-2.5 bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 rounded-full shrink-0 shadow-inner group-hover:scale-110 transition-transform">
-                <AlertCircle size={18} className="sm:hidden" /><AlertCircle size={20} className="hidden sm:block" />
-              </div>
-              <div className="flex-1 w-full min-w-0">
-                <h4 className="text-xs sm:text-sm font-bold text-rose-800 dark:text-rose-300 flex justify-between items-center">
-                  Peringatan Kedisiplinan
-                  <span className="text-[9px] sm:text-[10px] bg-rose-200/50 text-rose-700 px-2 py-0.5 rounded-full flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">Tindak Lanjut <ChevronRight size={12} /></span>
-                </h4>
-                <p className="text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 mt-0.5">Terdapat <span className="font-extrabold px-1 rounded bg-rose-200 dark:bg-rose-800 text-rose-900 dark:text-rose-100">{alerts.lateTeachers} pegawai</span> dengan keterlambatan tinggi bulan ini.</p>
-              </div>
+      {(user?.role === 'admin' || user?.role === 'Kepala Sekolah' || user?.role === 'Yayasan') && alerts.lateTeachers > 0 && (
+        <div className="mb-2.5">
+          <div onClick={onAbsensiAlertClick} className="cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-all duration-300 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/50 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center gap-2.5 sm:gap-4 shadow-sm animate-in fade-in zoom-in-95 group">
+            <div className="p-2 sm:p-2.5 bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 rounded-full shrink-0 shadow-inner group-hover:scale-110 transition-transform">
+              <AlertCircle size={18} className="sm:hidden" /><AlertCircle size={20} className="hidden sm:block" />
             </div>
-          )}
-          {alerts.totalUnpaidLoans > 0 && (
-            <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center gap-2.5 sm:gap-4 shadow-sm animate-in fade-in zoom-in-95">
-              <div className="p-2 sm:p-2.5 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 rounded-full shrink-0 shadow-inner">
-                <CreditCard size={18} className="sm:hidden" /><CreditCard size={20} className="hidden sm:block" />
-              </div>
-              <div className="min-w-0">
-                <h4 className="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300">Piutang Kasbon Terbuka</h4>
-                <p className="text-[11px] sm:text-xs text-amber-600 dark:text-amber-400 mt-0.5">Total dana piutang sekolah yang belum lunas: <span className="font-extrabold">{formatRp(alerts.totalUnpaidLoans)}</span>.</p>
-              </div>
+            <div className="flex-1 w-full min-w-0">
+              <h4 className="text-xs sm:text-sm font-bold text-rose-800 dark:text-rose-300 flex justify-between items-center">
+                Peringatan Kedisiplinan
+                <span className="text-[9px] sm:text-[10px] bg-rose-200/50 text-rose-700 px-2 py-0.5 rounded-full flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">Tindak Lanjut <ChevronRight size={12} /></span>
+              </h4>
+              <p className="text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 mt-0.5">Terdapat <span className="font-extrabold px-1 rounded bg-rose-200 dark:bg-rose-800 text-rose-900 dark:text-rose-100">{alerts.lateTeachers} pegawai</span> dengan keterlambatan tinggi bulan ini.</p>
             </div>
-          )}
+          </div>
         </div>
       )}
 

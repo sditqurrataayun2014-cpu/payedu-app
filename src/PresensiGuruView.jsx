@@ -2903,7 +2903,7 @@ function AdminRekapPanel({
             <p className="text-xs text-black mt-1">Hari: <strong>{hariDisplay}</strong>, Tanggal: <strong>{filterDate}</strong> • Sesi: <strong>{sesiTerpilih.nama}</strong> ({sesiTerpilih.jamMasuk} - {sesiTerpilih.jamPulang})</p>
           </div>
 
-          <div className="overflow-auto max-h-[calc(100vh-270px)] min-h-[340px] scrollbar-thin print:max-h-none print:overflow-visible">
+          <div className="overflow-x-auto scrollbar-thin print:overflow-visible">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-20 shadow-xs">
                 <tr className="bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest print:border-b-2 print:border-black print:text-black">
@@ -3002,7 +3002,7 @@ function AdminRekapPanel({
               <p className="text-sm font-bold">Rekap Presensi Guru &amp; Staff — {MONTH_NAMES[filterMonth - 1]} {filterYear}</p>
             </div>
           </div>
-          <div className="overflow-auto max-h-[calc(100vh-270px)] min-h-[340px] scrollbar-thin print:max-h-none print:overflow-visible">
+          <div className="overflow-x-auto scrollbar-thin print:overflow-visible">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-20 shadow-xs">
                 <tr className="bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest print:border-black">
@@ -3137,7 +3137,7 @@ function AdminRekapPanel({
 
             <div className="mt-6">
               <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider mb-3">Log Presensi Harian — {MONTH_NAMES[filterMonth - 1]} {filterYear}</h3>
-              <div className="overflow-auto max-h-[calc(100vh-300px)] min-h-[260px] rounded-2xl border border-slate-200 dark:border-slate-700 scrollbar-thin print:max-h-none print:overflow-visible">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 scrollbar-thin print:overflow-visible">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 z-20 shadow-xs">
                     <tr className="bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-200 dark:border-slate-700">

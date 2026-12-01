@@ -990,7 +990,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
    };
 
    return (
-      <div className="flex flex-col gap-6 animate-in fade-in h-full relative pb-4 min-h-0">
+      <div className="flex flex-col gap-5 animate-in fade-in relative pb-6">
 
          {/* MODAL KONFIRMASI GENERATE */}
          {!readOnly && confirmGenerate && (
@@ -1621,10 +1621,10 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
         <CalendarDays size={100} className="absolute -right-6 -top-6 text-white/10 transform rotate-12 pointer-events-none hidden sm:block" />
       </div>
 
-      <div className="flex flex-col xl:flex-row gap-6 flex-1 min-h-0">
+      <div className="flex flex-col xl:flex-row gap-6 items-start">
          
          {/* TABS NAVIGASI (KIRI DI DESKTOP, ATAS DI MOBILE) */}
-         <div className="w-full xl:w-64 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex flex-row xl:flex-col overflow-x-auto xl:overflow-hidden shrink-0 hide-scrollbar">
+         <div className="w-full xl:w-64 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 flex flex-row xl:flex-col overflow-x-auto xl:overflow-hidden xl:sticky xl:top-0 shrink-0 hide-scrollbar">
             <button 
                onClick={() => setActiveTab('roster')}
                className={`flex-1 xl:flex-none p-2.5 sm:p-4 text-left font-bold transition-all border-b-4 xl:border-b-0 xl:border-l-4 ${activeTab === 'roster' ? 'bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 border-pink-500 xl:border-l-pink-500' : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}
@@ -1660,7 +1660,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
          </div>
 
          {/* AREA KONTEN */}
-            <div className="flex-1 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col min-h-0">
+            <div className="flex-1 w-full min-w-0 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col">
 
                {activeTab === 'roster' && (
                   <>
@@ -1753,7 +1753,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                      })}
                      </div>
 
-                     <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[380px] flex-1 p-2 pb-4 touch-pan-x touch-pan-y scroll-smooth scrollbar-thin print:max-h-none print:overflow-visible">
+                     <div className="hidden md:block overflow-x-auto p-2 pb-4 touch-pan-x scroll-smooth scrollbar-thin print:overflow-visible">
                         <table className="w-full text-left text-sm whitespace-nowrap min-w-max border-collapse border border-slate-200 dark:border-slate-700">
                            <thead className="bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 sticky top-0 z-20 shadow-sm border-b border-slate-300 dark:border-slate-600">
                               <tr>
@@ -1810,9 +1810,9 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
 
                {/* DIPERBARUI: Struktur Form Insidental dan Tabel Riwayat */}
                {!readOnly && activeTab === 'insidental' && (
-                  <div className="flex flex-col lg:flex-row h-full md:max-h-[calc(100vh-250px)] overflow-y-auto scrollbar-thin relative">
+                  <div className="flex flex-col lg:flex-row items-start relative">
                      {/* FORM KIRI */}
-                     <div className="w-full lg:w-1/3 bg-indigo-50/50 dark:bg-indigo-900/10 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-700 p-5 shrink-0 flex flex-col">
+                     <div className="w-full lg:w-1/3 lg:sticky lg:top-0 bg-indigo-50/50 dark:bg-indigo-900/10 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-700 p-5 shrink-0 flex flex-col">
                         <h3 className="font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
                            <ListPlus className="text-indigo-500" /> Detail Kegiatan
                         </h3>
@@ -1843,7 +1843,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                      </div>
 
                      {/* TABEL KANAN (CENTANG GURU) */}
-                     <div className="w-full lg:w-2/3 flex flex-col h-full bg-white dark:bg-slate-800">
+                     <div className="w-full lg:w-2/3 flex flex-col bg-white dark:bg-slate-800">
                         <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900/50 shrink-0">
                            <div className="flex items-center gap-3">
                               <button onClick={selectAll} className="flex items-center gap-2 text-xs bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 px-3 py-1.5 rounded-lg font-bold transition-colors">
@@ -1856,7 +1856,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                               <input type="text" placeholder="Cari Guru..." value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-8 pr-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 outline-none dark:text-white" />
                            </div>
                         </div>
-                        <div className="flex-1 overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] scrollbar-thin p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                            {filtered.map(t => (
                               <label key={t.id} className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors ${selectedTeachers.includes(t.id) ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600'}`}>
                                  <input type="checkbox" checked={selectedTeachers.includes(t.id)} onChange={() => toggleTeacherSelection(t.id)} className="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
@@ -1873,7 +1873,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
 
                {/* TAB 4: MONITORING JURNAL KBM & BEBAN KERJA GURU (PENGGANTI RESMI GOOGLE FORM) */}
                {activeTab === 'monitoring_jurnal' && (
-                  <div className="p-3.5 sm:p-5 md:p-6 flex-1 bg-white dark:bg-slate-800 flex flex-col h-full overflow-hidden">
+                  <div className="p-3.5 sm:p-5 md:p-6 bg-white dark:bg-slate-800 flex flex-col">
                      {/* Top Summary KPI Cards */}
                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 mb-4 shrink-0">
                         <div className="bg-blue-50 dark:bg-blue-950/30 p-2.5 sm:p-3 rounded-2xl border border-blue-200 dark:border-blue-800/50">
@@ -2127,7 +2127,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                      </div>
 
                   {/* Desktop Table View */}
-                  <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[360px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-xs flex-1 scrollbar-thin print:max-h-none print:overflow-visible">
+                  <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-xs scrollbar-thin print:overflow-visible">
                      <table className="w-full text-left text-xs whitespace-nowrap min-w-max">
                         <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 shadow-xs">
                            <tr>
@@ -2346,7 +2346,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
 
                {/* TAB BARU: MANAJEMEN RIWAYAT KEGIATAN MASSAL */}
                {activeTab === 'riwayat_massal' && (
-                  <div className="p-3.5 sm:p-5 md:p-6 flex-1 bg-white dark:bg-slate-800 flex flex-col h-full overflow-hidden">
+                  <div className="p-3.5 sm:p-5 md:p-6 bg-white dark:bg-slate-800 flex flex-col">
                      <div className="flex items-center justify-between mb-3 sm:mb-4 shrink-0">
                         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2 text-base sm:text-lg">
                            <History className="text-amber-500" /> <span className="hidden sm:inline">Manajemen Riwayat Kegiatan (Bulan Ini)</span><span className="sm:hidden">Riwayat Kegiatan</span>
@@ -2404,7 +2404,7 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                       </div>
 
                       {/* Desktop Table (>= md) */}
-                      <div className="hidden md:block overflow-auto max-h-[calc(100vh-270px)] min-h-[340px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-sm flex-1 scrollbar-thin print:max-h-none print:overflow-visible">
+                      <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20 shadow-sm scrollbar-thin print:overflow-visible">
                           <table className="w-full text-left text-sm whitespace-nowrap min-w-max">
                              <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 shadow-sm">
                                 <tr>
