@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { showAlert } from './dialogService';
+import { safeStorageSetWithRecovery } from './storageCache';
 
 // --- DATA DUMMY & KONSTANTA MASTER ---
 export const TENURE_RATES = {
@@ -71,18 +72,17 @@ export const safeStorageGet = (key, fallback) => {
   }
 };
 
-export const safeStorageSet = (key, value) => {
-  try {
-    const str = typeof value === 'string' ? value : JSON.stringify(value);
-    localStorage.setItem(key, str);
-  } catch (e) {
-    if (e.name === 'QuotaExceededError' || e.code === 22 || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
-      console.error(`Penyimpanan penuh saat mencoba menyimpan ${key}`);
-      showAlert(`PERINGATAN KRITIKAL: Memori Penyimpanan Penuh!\n\nGagal menyimpan data baru. Memori penyimpanan browser Anda telah mencapai batas maksimal.\n\nSolusi: Buka menu Pengaturan > Sistem, lakukan "Backup Database", lalu bersihkan data lama.`);
-    } else {
-      console.error(`Gagal menyimpan ${key} ke LocalStorage:`, e);
+export const safeStorageSet = (key, value, options = {}) => {
+  return safeStorageSetWithRecovery(key, value, {
+    silent: Boolean(options?.silent),
+    onQuotaError: () => {
+      showAlert(
+        'PERINGATAN KRITIKAL: Memori Penyimpanan Browser Penuh\n\n' +
+        'Browser membatasi penyimpanan lokal (sekitar 5 MB per situs), meskipun data di Cloud/Supabase tetap aman.\n\n' +
+        'Solusi Aman: Buka menu Pengaturan > Sistem, lalu tekan "Bersihkan Cache Browser (Aman)" tanpa menghapus data pegawai.'
+      );
     }
-  }
+  });
 };
 
 export const getLocalIsoDate = (d = new Date()) => {

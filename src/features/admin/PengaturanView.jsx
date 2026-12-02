@@ -21,6 +21,7 @@ import {
   fetchLoginLogsOnly, fetchFeedbacksOnly
 } from '../../services/dbService';
 import { showAlert, showConfirm } from '../../utils/dialogService';
+import { getLocalStorageUsageReport, clearSafeBrowserCaches } from '../../utils/storageCache';
 
 const sanitizeTeacherList = (list) => {
   if (!Array.isArray(list)) return [];
@@ -102,6 +103,9 @@ Jika terdapat ketidaksesuaian data (seperti jumlah kehadiran atau masa kerja), h
       [key]: !isAccountPasswordMasked(acc)
     }));
   };
+
+  const [storageRefreshTick, setStorageRefreshTick] = useState(0);
+  const storageReport = useMemo(() => getLocalStorageUsageReport(), [storageRefreshTick, activeTabSetting]);
 
   const togglePasswordMaskAll = () => {
     const next = !isPasswordMaskedAll;
@@ -2007,7 +2011,48 @@ Jika terdapat ketidaksesuaian data (seperti jumlah kehadiran atau masa kerja), h
                 </div>
 
                 <div className="p-5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm space-y-4">
-                  <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-2 border-b border-slate-100 dark:border-slate-700 pb-2">Manajemen Basis Data Lokal</h4>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-700 pb-2">
+                    <h4 className="font-bold text-slate-800 dark:text-slate-200">Manajemen Basis Data Lokal</h4>
+                    <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${storageReport.percent >= 80 ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}`}>
+                      Memori Browser: {(storageReport.totalBytes / 1024 / 1024).toFixed(2)} MB / ~5.00 MB ({storageReport.percent}%)
+                    </span>
+                  </div>
+
+                  {/* Bar penggunaan & tombol bersihkan cache aman */}
+                  <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 space-y-2.5">
+                    <div className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${storageReport.percent >= 80 ? 'bg-red-500' : storageReport.percent >= 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                        style={{ width: `${Math.min(100, storageReport.percent)}%` }}
+                      />
+                    </div>
+                    {storageReport.breakdown.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                        {storageReport.breakdown.slice(0, 4).map((item) => (
+                          <span key={item.key} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-medium">
+                            {item.key.replace('payedu_', '')}: {(item.bytes / 1024).toFixed(0)} KB
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Hanya meringkas cache log/histori browser agar kuota 5 MB tetap lega. Data pegawai &amp; cloud tetap utuh aman.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = clearSafeBrowserCaches();
+                          setStorageRefreshTick((v) => v + 1);
+                          showAlert(`✨ Cache browser berhasil diringkas! Ruang lega bertambah ${(res.freedBytes / 1024).toFixed(0)} KB (pemakaian saat ini ${(res.afterBytes / 1024 / 1024).toFixed(2)} MB). Data guru & database Cloud tetap utuh aman.`);
+                        }}
+                        className="px-3.5 py-2 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:hover:bg-teal-900/50 dark:text-teal-300 border border-teal-200 dark:border-teal-800/50 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+                      >
+                        Bersihkan Cache Browser (Aman)
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="flex flex-col sm:flex-row gap-3">
                     <button onClick={handleBackupData} className="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 dark:text-emerald-400 py-3 rounded-lg text-sm font-bold transition-colors flex justify-center items-center gap-2 border border-emerald-200 dark:border-emerald-800/50 shadow-sm">
                       <Download size={18} /> Backup Database (JSON)

@@ -7,9 +7,11 @@ import {
   saveOfflineAttendance, 
   removeOfflineAttendance, 
   syncOfflineAttendanceQueue,
-  registerOfflineSyncListeners 
+  registerOfflineSyncListeners,
+  getAppCache
 } from './offlineSyncService';
 import { mergePresensiArrays } from '../utils/presensiSync';
+import { safeStorageSetWithRecovery, compactPresensiForLocalStorage } from '../utils/storageCache';
 
 export { mergePresensiArrays };
 
@@ -31,13 +33,7 @@ const safeStorageGet = (key, fallback) => {
 };
 
 const safeStorageSet = (key, value) => {
-  try {
-    // Selalu simpan sebagai JSON string, TIDAK pernah double-encode
-    const str = typeof value === 'string' ? value : JSON.stringify(value);
-    localStorage.setItem(key, str);
-  } catch (e) {
-    console.error(`Gagal menyimpan ${key} ke LocalStorage:`, e);
-  }
+  safeStorageSetWithRecovery(key, value, { silent: true });
 };
 
 // ==========================================
@@ -99,13 +95,18 @@ export const removeSinglePendingRecord = (recordId) => {
 
 const enqueuePendingPush = (presensiArray) => {
   try {
-    // Simpan hanya snapshot terbaru (tidak menumpuk banyak versi)
+    // Simpan hanya rekaman terbaru (14 hari / maks 250 baris) untuk retry, agar tidak menggandakan histori di LocalStorage
+    const recentToQueue = compactPresensiForLocalStorage(Array.isArray(presensiArray) ? presensiArray : [], {
+      maxDays: 14,
+      maxRecords: 250,
+      maxChars: 350000
+    });
     safeStorageSet(PENDING_QUEUE_KEY, {
-      data: presensiArray,
+      data: recentToQueue,
       timestamp: Date.now(),
       retryCount: 0
     });
-    console.log('[Antrian Offline] Data presensi masuk antrian untuk retry otomatis.');
+    console.log('[Antrian Offline] Data presensi terbaru masuk antrian untuk retry otomatis.');
   } catch (e) {
     console.warn('[Antrian Offline] Gagal menyimpan antrian:', e);
   }
@@ -493,8 +494,12 @@ export const pushPresensiGuru = async (presensiArray, options = {}) => {
  */
 export const fetchPresensiGuru = async (options = {}) => {
   const localPresensi = safeStorageGet('payedu_presensi_guru', []);
+  const idbPresensi = await getAppCache('payedu_presensi_guru', null);
   const pendingSingles = dequeueSinglePendingRecords();
-  const safeLocalBase = Array.isArray(localPresensi) ? localPresensi : [];
+  const safeLocalRaw = Array.isArray(localPresensi) ? localPresensi : [];
+  const safeLocalBase = (Array.isArray(idbPresensi) && idbPresensi.length > 0)
+    ? mergePresensiArrays(idbPresensi, safeLocalRaw)
+    : safeLocalRaw;
   const safeLocal = pendingSingles.length > 0
     ? mergePresensiArrays(safeLocalBase, pendingSingles)
     : safeLocalBase;
@@ -590,11 +595,15 @@ export const fetchPresensiGuru = async (options = {}) => {
  */
 export const fetchPresensiByPeriod = async (periodKey, existingPresensi = null) => {
   const normPeriod = String(periodKey || '').trim();
-  const baseList = Array.isArray(existingPresensi)
+  const rawBase = Array.isArray(existingPresensi)
     ? existingPresensi
     : safeStorageGet('payedu_presensi_guru', []);
+  const idbPresensi = await getAppCache('payedu_presensi_guru', null);
   const pendingSingles = dequeueSinglePendingRecords();
-  const safeBase = Array.isArray(baseList) ? baseList : [];
+  const safeRawBase = Array.isArray(rawBase) ? rawBase : [];
+  const safeBase = (Array.isArray(idbPresensi) && idbPresensi.length > 0)
+    ? mergePresensiArrays(idbPresensi, safeRawBase)
+    : safeRawBase;
   const safeLocal = pendingSingles.length > 0
     ? mergePresensiArrays(safeBase, pendingSingles)
     : safeBase;
@@ -1126,7 +1135,11 @@ export const fetchCloudData = async (options = {}) => {
 
   const localSettings = safeStorageGet('payedu_settings', null);
   const localTeachers = safeStorageGet('payedu_teachers', []);
-  const localArchives = safeStorageGet('payedu_archives', []);
+  const rawLocalArchives = safeStorageGet('payedu_archives', []);
+  const idbArchives = await getAppCache('payedu_archives', null);
+  const localArchives = (Array.isArray(idbArchives) && idbArchives.length >= (Array.isArray(rawLocalArchives) ? rawLocalArchives.length : 0))
+    ? idbArchives
+    : rawLocalArchives;
   const localFeedbacks = safeStorageGet('payedu_feedbacks', []);
   const localLogs = safeStorageGet('payedu_loginHistory', []);
 

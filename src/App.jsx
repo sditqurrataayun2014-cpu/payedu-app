@@ -25,6 +25,7 @@ import {
   fetchLoginLogsOnly,
   mergePresensiArrays
 } from './services/dbService';
+import { getAppCache } from './services/offlineSyncService';
 import {
   safeStorageGet,
   safeStorageSet,
@@ -481,7 +482,35 @@ export default function App() {
   });
 
   useEffect(() => {
+    // Hidrasi instan cache lengkap dari IndexedDB (bila LocalStorage dipadatkan ke jendela 45 hari / 3 arsip)
+    let cancelled = false;
+    Promise.all([
+      getAppCache('payedu_presensi_guru', null),
+      getAppCache('payedu_archives', null)
+    ]).then(([idbPresensi, idbArchives]) => {
+      if (cancelled) return;
+      if (Array.isArray(idbPresensi) && idbPresensi.length > 0) {
+        setPresensiGuru(prev => {
+          const merged = mergePresensiArrays(idbPresensi, Array.isArray(prev) ? prev : []);
+          const nextStr = JSON.stringify(merged);
+          lastSavedPresensiRef.current = nextStr;
+          return merged;
+        });
+      }
+      if (Array.isArray(idbArchives) && idbArchives.length > 0) {
+        setArchives(prev => {
+          if (Array.isArray(prev) && prev.length >= idbArchives.length) return prev;
+          const next = deduplicateArchives([...(Array.isArray(prev) ? prev : []), ...idbArchives]);
+          lastSavedArchivesRef.current = JSON.stringify(next);
+          return next;
+        });
+      }
+    }).catch(() => {});
+
     fetchCloudData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // 📡 Real-time Subscription: Menerima perubahan presensi langsung dari Supabase tanpa delay
@@ -917,10 +946,10 @@ export default function App() {
   // 🛡️ PROTEKSI PERMANEN: Flush data sebelum reload / tutup browser
   useEffect(() => {
     const handleBeforeUnload = () => {
-      if (generalSettings) safeStorageSet('payedu_settings', generalSettings);
-      if (teachers && teachers.length > 0) safeStorageSet('payedu_teachers', teachers);
-      if (archives && archives.length > 0) safeStorageSet('payedu_archives', archives);
-      if (presensiGuru && presensiGuru.length > 0) safeStorageSet('payedu_presensi_guru', presensiGuru);
+      if (generalSettings) safeStorageSet('payedu_settings', generalSettings, { silent: true });
+      if (teachers && teachers.length > 0) safeStorageSet('payedu_teachers', teachers, { silent: true });
+      if (archives && archives.length > 0) safeStorageSet('payedu_archives', archives, { silent: true });
+      if (presensiGuru && presensiGuru.length > 0) safeStorageSet('payedu_presensi_guru', presensiGuru, { silent: true });
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);

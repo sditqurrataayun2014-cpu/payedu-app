@@ -10,6 +10,7 @@ import { pushPresensiGuru, fetchPresensiGuru, pushSinglePresensiRecord, deleteSi
 import { getOrCreateDeviceId, verifyTeacherDevice } from './services/deviceService';
 import { registerBackModal } from './services/navigationService';
 import { showAlert as openAlertDialog, showConfirm as openConfirmDialog } from './utils/dialogService';
+import { safeStorageSet } from './utils/payrollUtils';
 
 // ==========================================
 // KONSTANTA & HELPER LOKAL
@@ -597,19 +598,15 @@ export default function PresensiGuruView({
         } else {
           nextList = [...list, targetRecord];
         }
-        try {
-          localStorage.setItem('payedu_presensi_guru', JSON.stringify(nextList));
-        } catch (e) { }
+        safeStorageSet('payedu_presensi_guru', nextList, { silent: true });
         return nextList;
       });
     } else {
-      try {
-        const list = Array.isArray(snapshot) ? snapshot : [];
-        const fallbackUpdated = existingRec
-          ? list.map((item, i) => i === idx ? targetRecord : item)
-          : [...list, targetRecord];
-        localStorage.setItem('payedu_presensi_guru', JSON.stringify(fallbackUpdated));
-      } catch (e) { }
+      const list = Array.isArray(snapshot) ? snapshot : [];
+      const fallbackUpdated = existingRec
+        ? list.map((item, i) => i === idx ? targetRecord : item)
+        : [...list, targetRecord];
+      safeStorageSet('payedu_presensi_guru', fallbackUpdated, { silent: true });
     }
 
     // 🚀 ULTRA CEPAT & ATOMIK (~96ms): Await push 1 record ini ke Supabase presensi_records
@@ -2319,9 +2316,7 @@ function AdminRekapPanel({
     showConfirm(`Hapus catatan presensi ${teacher.name} pada tanggal ${filterDate}? Tindakan ini tidak bisa dibatalkan.`, () => {
       const updated = presensiGuru.filter(r => r.id !== rec.id);
       setPresensiGuru(updated);
-      try {
-        localStorage.setItem('payedu_presensi_guru', JSON.stringify(updated));
-      } catch (e) { }
+      safeStorageSet('payedu_presensi_guru', updated, { silent: true });
       deleteSinglePresensiRecord(rec.id).catch(e => console.warn('[Presensi] Delete single warning:', e));
       showToast('Catatan presensi berhasil dihapus.', 'success');
     });

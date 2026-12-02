@@ -10,8 +10,9 @@
  */
 
 const DB_NAME = 'payedu_offline_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'pending_attendance';
+const CACHE_STORE_NAME = 'app_cache';
 const SYNC_TAG = 'payedu-attendance-sync';
 
 // Inisialisasi IndexedDB
@@ -30,6 +31,9 @@ const openDB = () => {
         store.createIndex('timestamp', 'timestamp', { unique: false });
         store.createIndex('teacherId', 'teacherId', { unique: false });
       }
+      if (!db.objectStoreNames.contains(CACHE_STORE_NAME)) {
+        db.createObjectStore(CACHE_STORE_NAME);
+      }
     };
 
     request.onsuccess = (event) => {
@@ -40,6 +44,56 @@ const openDB = () => {
       reject(event.target.error || new Error('Gagal membuka IndexedDB'));
     };
   });
+};
+
+export const saveAppCache = async (key, value) => {
+  if (!key) return false;
+  try {
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([CACHE_STORE_NAME], 'readwrite');
+      const store = tx.objectStore(CACHE_STORE_NAME);
+      const req = store.put(value, String(key));
+      req.onsuccess = () => resolve(true);
+      req.onerror = (e) => reject(e.target.error);
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const getAppCache = async (key, fallback = null) => {
+  if (!key) return fallback;
+  try {
+    const db = await openDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([CACHE_STORE_NAME], 'readonly');
+      const store = tx.objectStore(CACHE_STORE_NAME);
+      const req = store.get(String(key));
+      req.onsuccess = () => resolve(req.result !== undefined ? req.result : fallback);
+      req.onerror = (e) => reject(e.target.error);
+    });
+  } catch {
+    return fallback;
+  }
+};
+
+export const removeAppCache = async (key) => {
+  if (!key) return false;
+  try {
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([CACHE_STORE_NAME], 'readwrite');
+      const store = tx.objectStore(CACHE_STORE_NAME);
+      const req = store.delete(String(key));
+      req.onsuccess = () => resolve(true);
+      req.onerror = (e) => reject(e.target.error);
+    });
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 /**
