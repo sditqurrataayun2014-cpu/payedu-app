@@ -12,6 +12,10 @@ import {
 import { exportTeachingHoursToExcel } from '../../services/excelExportService';
 import { pushCloudData as pushToSupabase } from '../../services/dbService';
 import { showAlert } from '../../utils/dialogService';
+import {
+  extractTeachingHoursTableFromBuffer,
+  applyTeachingHoursImportToTeachers
+} from '../../utils/teachingHoursImport';
 
 export default function RekapAbsensiView({ teachers, setTeachers, externalFilter, setExternalFilter, settings, presensiGuru = [], saveAuditLog, user, isReadOnly = false }) {
   const readOnly = isReadOnly || isReadOnlyUser(user);
@@ -347,95 +351,70 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     document.body.removeChild(link);
   };
 
-  // PERBAIKAN: Fungsi Import sekarang menyerap data Tgl 1 sampai Tgl 31 secara presisi
+  // Mendukung impor langsung file Excel (.xlsx/.xls) hasil Ekspor maupun CSV (pemisah , / ; / Tab)
   const handleImportExcel = (e) => {
-    if (isEditingDisabled) return;
-    const file = e.target.files[0];
+    if (isEditingDisabled) {
+      e.target.value = '';
+      return;
+    }
+    const file = e.target.files?.[0];
+    e.target.value = ''; // Reset input agar file yang sama bisa dipilih ulang setelah diperbaiki
     if (!file) return;
 
     const reader = new FileReader();
     reader.onload = (evt) => {
-      const text = evt.target.result;
-      const lines = text.split('\n');
-      if (lines.length < 2) {
-        showAlert('Format CSV tidak valid atau kosong.');
-        return;
-      }
-
-      // Deteksi pemisah cerdas (, atau ;)
-      const separator = lines[0].includes(';') ? ';' : ',';
-      const headers = lines[0].split(separator).map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
-
-      const nameIdx = headers.findIndex(h => h.includes('nama'));
-      const totalIdx = headers.findIndex(h => h === 'total' || h.includes('realisasi'));
-
-      // Deteksi indeks untuk kolom Tgl 1 sampai Tgl 31
-      const dailyIndices = [];
-      for (let i = 1; i <= 31; i++) {
-        dailyIndices.push(headers.findIndex(h => h === `tgl ${i}`));
-      }
-
-      if (nameIdx === -1 || totalIdx === -1) {
-        showAlert('Format kolom tidak dikenali. Pastikan ada judul kolom "Nama Guru" dan "Total".');
-        return;
-      }
-
-      let updatedCount = 0;
-      const updatedTeachers = [...teachers];
-
-      for (let i = 1; i < lines.length; i++) {
-        if (!lines[i].trim()) continue;
-
-        const regex = new RegExp(`${separator}(?=(?:(?:[^"]*"){2})*[^"]*$)`);
-        const values = lines[i].split(regex).map(v => v.replace(/^"|"$/g, '').trim());
-
-        const teacherName = values[nameIdx];
-        const jamVal = parseInt(values[totalIdx], 10);
-
-        // Ekstrak data harian (Tgl 1 - 31) dari baris ini
-        const harianData = Array(31).fill('');
-        for (let d = 0; d < 31; d++) {
-          if (dailyIndices[d] !== -1 && values[dailyIndices[d]]) {
-            harianData[d] = values[dailyIndices[d]].toUpperCase();
-          }
+      try {
+        const buffer = evt.target?.result;
+        if (!buffer) {
+          showAlert('File kosong atau gagal dibaca.');
+          return;
         }
 
-        if (teacherName && !isNaN(jamVal)) {
-          // Pencarian cerdas berdasarkan nama guru
-          const teacherIndex = updatedTeachers.findIndex(t => t.name.toLowerCase() === teacherName.toLowerCase());
-          if (teacherIndex !== -1) {
-            // 🪄 Hitung otomatis Hari Hadir dari data impor
-            let autoHadir = 0;
-            harianData.forEach(val => {
-              if (!isNaN(val) && Number(val) > 0) autoHadir++;
-            });
-
-            updatedTeachers[teacherIndex] = updateTeacherPeriodData(updatedTeachers[teacherIndex], selectedPeriod, settings, (pd) => ({
-              ...pd,
-              jamMengajar: {
-                ...(pd.jamMengajar || {}),
-                realisasi: jamVal,
-                harian: harianData
-              },
-              disiplin: {
-                ...(pd.disiplin || {}),
-                hadir: autoHadir
-              }
-            }));
-            updatedCount++;
-          }
+        const { rows, mapping } = extractTeachingHoursTableFromBuffer(buffer, file.name);
+        if (!rows || rows.length < 2) {
+          showAlert('Format file tidak valid atau kosong.');
+          return;
         }
-      }
 
-      if (updatedCount > 0) {
-        setTeachers(updatedTeachers);
-        showAlert(`Berhasil! Total jam dan rincian harian (Tgl 1-31) untuk ${updatedCount} guru pada periode ${bulan} telah diperbarui.`);
-      } else {
-        showAlert('Tidak ada data guru yang cocok untuk diperbarui.');
+        if (!mapping) {
+          showAlert('Format kolom tidak dikenali. Pastikan ada judul kolom "Nama Guru" dan "Total" (atau "Total Realisasi").');
+          return;
+        }
+
+        const { updatedTeachers, updatedCount } = applyTeachingHoursImportToTeachers({
+          rows,
+          mapping,
+          teachers,
+          selectedPeriod,
+          settings,
+          updateTeacherPeriodData
+        });
+
+        if (updatedCount > 0) {
+          setTeachers(updatedTeachers);
+          safeStorageSet('payedu_teachers', updatedTeachers);
+          if (saveAuditLog) {
+            saveAuditLog(
+              user?.name || 'Administrator',
+              'Impor Rekap Jam Mengajar',
+              bulan,
+              `Mengimpor rekap jam mengajar periode ${bulan} (${updatedCount} guru diperbarui)`,
+              'finansial'
+            );
+          }
+          showAlert(`Berhasil! Total jam${mapping.hasDailyColumns ? ' dan rincian harian (Tgl 1-31)' : ''} untuk ${updatedCount} guru pada periode ${bulan} telah diperbarui.`);
+        } else {
+          showAlert('Tidak ada data guru yang cocok untuk diperbarui. Pastikan nama guru atau NIPY sesuai dengan data master.');
+        }
+      } catch (err) {
+        console.error('Gagal mengimpor file rekap absen:', err);
+        showAlert('Gagal membaca file Excel/CSV. Pastikan file tidak rusak atau terproteksi password.');
       }
-      e.target.value = null; // Reset input
     };
-    reader.readAsText(file);
+    reader.onerror = () => {
+      showAlert('Terjadi kesalahan saat membaca file dari perangkat.');
+    };
+    reader.readAsArrayBuffer(file);
   };
 
   // FITUR BARU 1: Integrasi Mesin Absensi (Fingerprint/FaceID seperti Solution)
