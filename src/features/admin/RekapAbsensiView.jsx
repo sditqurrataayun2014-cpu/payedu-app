@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   AlertCircle, Check, CheckCircle, Clock, Download, Edit,
-  FileText, Fingerprint, Lock, Save, Search, Sparkles, Trash2,
+  FileText, Fingerprint, Lock, RefreshCw, Save, Search, Sparkles, Trash2,
   Upload, UserCheck, X
 } from 'lucide-react';
 
@@ -10,14 +10,15 @@ import {
   getCurrentCalendarPeriod, normalizePeriodKey, getTeacherPeriodData, updateTeacherPeriodData
 } from '../../utils/payrollUtils';
 import { exportTeachingHoursToExcel } from '../../services/excelExportService';
-import { pushCloudData as pushToSupabase } from '../../services/dbService';
+import { pushCloudData as pushToSupabase, fetchPresensiByPeriod } from '../../services/dbService';
 import { showAlert } from '../../utils/dialogService';
 import {
   extractTeachingHoursTableFromBuffer,
   applyTeachingHoursImportToTeachers
 } from '../../utils/teachingHoursImport';
+import { buildTeacherPresensiLateMap } from '../../utils/presensiSync';
 
-export default function RekapAbsensiView({ teachers, setTeachers, externalFilter, setExternalFilter, settings, presensiGuru = [], saveAuditLog, user, isReadOnly = false }) {
+export default function RekapAbsensiView({ teachers, setTeachers, externalFilter, setExternalFilter, settings, presensiGuru = [], onPullPresensiCloud, saveAuditLog, user, isReadOnly = false }) {
   const readOnly = isReadOnly || isReadOnlyUser(user);
   const [search, setSearch] = useState('');
   const fileInputRef = useRef(null);
@@ -69,6 +70,13 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
   const [syncModalSearch, setSyncModalSearch] = useState('');
   const [selectedSyncIds, setSelectedSyncIds] = useState([]);
   const [syncToast, setSyncToast] = useState(null);
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const [cloudSyncNote, setCloudSyncNote] = useState('');
+  const fetchedPeriodsRef = useRef(new Set());
+  const presensiRef = useRef(presensiGuru);
+  useEffect(() => {
+    presensiRef.current = presensiGuru;
+  }, [presensiGuru]);
 
   // Periode bulan terpilih format 'YYYY-MM'
   const currentPeriod = selectedPeriod;
@@ -76,52 +84,59 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
   const activeTeachers = useMemo(() => (teachers || []).filter(isTeacherActive), [teachers]);
 
   // Mapping data keterlambatan dari presensiGuru untuk setiap guru pada periode terpilih
+  // (deduplikasi per tanggal+sesi, status Hadir/Izin/Sakit tidak dihitung telat meski ada sisa terlambatMenit)
   const teacherPresensiMap = useMemo(() => {
-    const map = {};
-    if (!Array.isArray(presensiGuru) || presensiGuru.length === 0) return map;
-
-    activeTeachers.forEach(t => {
-      const tIdStr = String(t.id).trim();
-      const tNameClean = (t.name || '').trim().toLowerCase();
-
-      const matched = presensiGuru.filter(r => {
-        if (!r) return false;
-        const rDate = String(r.date || r.tanggal || '');
-        if (!rDate.startsWith(currentPeriod)) return false;
-
-        const rIdStr = String(r.teacherId || '').trim();
-        const rNameClean = String(r.teacherName || '').trim().toLowerCase();
-
-        return (rIdStr && rIdStr === tIdStr) ||
-          (tNameClean && rNameClean && (rNameClean === tNameClean || rNameClean.replace(/[^a-z0-9]/g, '') === tNameClean.replace(/[^a-z0-9]/g, '')));
-      });
-
-      const lateRecords = matched.filter(r => r.status === 'Terlambat' || (Number(r.terlambatMenit) || 0) > 0);
-      const totalSessionsLate = lateRecords.length;
-      const uniqueDaysLate = new Set(lateRecords.map(r => r.date || r.tanggal)).size;
-      const totalMinutesLate = lateRecords.reduce((sum, r) => sum + (Number(r.terlambatMenit) || 0), 0);
-
-      const details = lateRecords.map(r => {
-        const rawDate = r.date || r.tanggal || '';
-        const tglNum = rawDate.split('-')[2] || rawDate;
-        const sesi = r.sesiNama || (r.sesiId === 'sore' ? 'Sesi Sore' : 'Sesi Pagi');
-        const jam = r.jamMasuk ? r.jamMasuk.slice(0, 5) : '-';
-        const menit = r.terlambatMenit ? `${r.terlambatMenit}m` : '';
-        return `Tgl ${tglNum} (${sesi}, ${jam}${menit ? `, +${menit}` : ''})`;
-      });
-
-      map[t.id] = {
-        matchedCount: matched.length,
-        totalSessionsLate,
-        uniqueDaysLate,
-        totalMinutesLate,
-        details,
-        lateRecords
-      };
-    });
-
-    return map;
+    return buildTeacherPresensiLateMap(activeTeachers, presensiGuru, currentPeriod);
   }, [presensiGuru, activeTeachers, currentPeriod]);
+
+  // Tarik kelengkapan data presensi langsung dari Supabase untuk periode terpilih
+  const handleRefreshPeriodPresensi = useCallback(async ({ silent = false, autoSelectNewDiffs = false } = {}) => {
+    if (!currentPeriod) return;
+    if (!silent) setIsSyncingCloud(true);
+    try {
+      const res = await fetchPresensiByPeriod(currentPeriod, presensiRef.current);
+      if (res.status === 'success' && Array.isArray(res.data)) {
+        if (typeof onPullPresensiCloud === 'function') {
+          onPullPresensiCloud(res.data);
+        }
+        if (res.source === 'cloud_period') {
+          setCloudSyncNote(`Data Cloud periode ${bulan} termutakhir (${res.fetchedCount} log presensi)`);
+        } else {
+          setCloudSyncNote(`Mode lokal — menggunakan cache presensi tersimpan`);
+        }
+
+        if (autoSelectNewDiffs) {
+          const freshMap = buildTeacherPresensiLateMap(activeTeachers, res.data, currentPeriod);
+          const freshDiffIds = activeTeachers
+            .filter(t => {
+              const pInfo = freshMap[t.id] || { totalSessionsLate: 0, uniqueDaysLate: 0 };
+              const presensiLate = syncMethod === 'hari' ? pInfo.uniqueDaysLate : pInfo.totalSessionsLate;
+              const periodDisiplin = getTeacherPeriodData(t, selectedPeriod, settings).disiplin;
+              const tableLate = periodDisiplin?.telat !== undefined ? Number(periodDisiplin.telat) : 0;
+              return presensiLate !== tableLate;
+            })
+            .map(t => t.id);
+          if (freshDiffIds.length > 0) {
+            setSelectedSyncIds(prev => Array.from(new Set([...prev, ...freshDiffIds])));
+          }
+        }
+      } else if (!silent) {
+        setCloudSyncNote('Gagal menarik dari Cloud — menggunakan data lokal.');
+      }
+    } catch (err) {
+      console.warn('[RekapAbsensi] Gagal sync presensi periode:', err);
+      if (!silent) setCloudSyncNote('Gagal terhubung ke Cloud — menggunakan data lokal.');
+    } finally {
+      if (!silent) setIsSyncingCloud(false);
+    }
+  }, [currentPeriod, bulan, onPullPresensiCloud, activeTeachers, syncMethod, selectedPeriod, settings]);
+
+  // Pastikan setiap pergantian periode selalu menarik kelengkapan presensi periode tersebut dari Cloud
+  useEffect(() => {
+    if (!currentPeriod || fetchedPeriodsRef.current.has(currentPeriod)) return;
+    fetchedPeriodsRef.current.add(currentPeriod);
+    handleRefreshPeriodPresensi({ silent: true });
+  }, [currentPeriod, handleRefreshPeriodPresensi]);
 
   // Total guru yang terlambat di Presensi Guru pada periode terpilih
   const totalGuruTelatPresensi = useMemo(() => {
@@ -131,7 +146,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
   // Daftar komparasi antara Rekap Tabel vs Presensi Guru
   const syncComparisonList = useMemo(() => {
     return activeTeachers.map(t => {
-      const pInfo = teacherPresensiMap[t.id] || { totalSessionsLate: 0, uniqueDaysLate: 0, totalMinutesLate: 0, details: [] };
+      const pInfo = teacherPresensiMap[t.id] || { totalSessionsLate: 0, uniqueDaysLate: 0, totalMinutesLate: 0, sessionCounts: {}, details: [] };
       const presensiLate = syncMethod === 'hari' ? pInfo.uniqueDaysLate : pInfo.totalSessionsLate;
       const periodDisiplin = getTeacherPeriodData(t, selectedPeriod, settings).disiplin;
       const tableLate = periodDisiplin?.telat !== undefined ? Number(periodDisiplin.telat) : 0;
@@ -145,6 +160,7 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
         presensiLate,
         isDiff,
         details: pInfo.details,
+        sessionCounts: pInfo.sessionCounts || {},
         totalMinutesLate: pInfo.totalMinutesLate
       };
     });
@@ -161,14 +177,15 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
     });
   }, [syncComparisonList, syncModalSearch, syncFilterTab]);
 
-  // Buka modal sinkronisasi dan pre-select guru yang berbeda / terlambat
+  // Buka modal sinkronisasi, pre-select guru yang berbeda nilainya, & refresh data periode dari Cloud
   const handleOpenSyncModal = () => {
     if (isEditingDisabled) return;
     const diffIds = syncComparisonList
-      .filter(item => item.isDiff || item.presensiLate > 0)
+      .filter(item => item.isDiff)
       .map(item => item.id);
-    setSelectedSyncIds(diffIds.length > 0 ? diffIds : syncComparisonList.map(item => item.id));
+    setSelectedSyncIds(diffIds);
     setIsSyncModalOpen(true);
+    handleRefreshPeriodPresensi({ autoSelectNewDiffs: true });
   };
 
   // Terapkan sinkronisasi massal dari Presensi Guru ke tabel Rekap Jam Mengajar
@@ -786,17 +803,22 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         />
                         <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Kali</span>
                       </div>
-                      {(teacherPresensiMap[editingData.id]?.totalSessionsLate || 0) > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setEditingData(prev => ({ ...prev, telat: teacherPresensiMap[editingData.id].totalSessionsLate }))}
-                          className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 dark:text-amber-300 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
-                          title={`Presensi mencatat ${teacherPresensiMap[editingData.id].totalSessionsLate} kali terlambat bulan ini`}
-                        >
-                          <Sparkles size={13} className="text-amber-500" />
-                          Tarik Presensi ({teacherPresensiMap[editingData.id].totalSessionsLate}x)
-                        </button>
-                      )}
+                      {(() => {
+                        const info = teacherPresensiMap[editingData.id];
+                        const count = info ? (syncMethod === 'hari' ? info.uniqueDaysLate : info.totalSessionsLate) : 0;
+                        if (count <= 0) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setEditingData(prev => ({ ...prev, telat: count }))}
+                            className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 dark:text-amber-300 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
+                            title={`Presensi mencatat ${count} kali terlambat bulan ini (${syncMethod === 'hari' ? 'Metode Hari Unik' : 'Metode Sesi'})`}
+                          >
+                            <Sparkles size={13} className="text-amber-500" />
+                            Tarik Presensi ({count}x)
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -838,15 +860,30 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                   <p className="text-xs text-teal-100 mt-0.5">
                     Sinkronkan jumlah keterlambatan dari modul Presensi Guru & Staff langsung ke kolom Telat tabel Rekap Jam Mengajar.
                   </p>
+                  {cloudSyncNote && (
+                    <p className="text-[11px] text-emerald-200 mt-1 font-medium">{cloudSyncNote}</p>
+                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsSyncModalOpen(false)}
-                className="p-1.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors cursor-pointer"
-              >
-                <X size={20} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isSyncingCloud}
+                  onClick={() => handleRefreshPeriodPresensi({ autoSelectNewDiffs: true })}
+                  className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  title="Tarik ulang log presensi periode ini dari Cloud"
+                >
+                  <RefreshCw size={13} className={isSyncingCloud ? 'animate-spin' : ''} />
+                  <span className="hidden sm:inline">{isSyncingCloud ? 'Menarik Cloud...' : 'Segarkan Cloud'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSyncModalOpen(false)}
+                  className="p-1.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X size={20} />
+                </button>
+              </div>
             </div>
 
             {/* Pilihan Metode Perhitungan & Summary */}
@@ -1000,12 +1037,17 @@ export default function RekapAbsensiView({ teachers, setTeachers, externalFilter
                         </td>
                         <td className="p-3">
                           <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className={`font-black text-xs ${item.presensiLate > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'}`}>
                                 {item.presensiLate} Kali Keterlambatan
                               </span>
                               {item.totalMinutesLate > 0 && (
                                 <span className="text-[10px] text-slate-400">({item.totalMinutesLate} menit total)</span>
+                              )}
+                              {Object.keys(item.sessionCounts || {}).length > 1 && (
+                                <span className="text-[10px] text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-900/30 px-1.5 py-0.5 rounded font-semibold">
+                                  {Object.entries(item.sessionCounts).map(([sName, cnt]) => `${sName}: ${cnt}x`).join(' • ')}
+                                </span>
                               )}
                             </div>
                             {item.details && item.details.length > 0 ? (

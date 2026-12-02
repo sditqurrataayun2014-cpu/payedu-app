@@ -3,12 +3,15 @@ import {
   mergeLoginLogs,
   getWibDateString
 } from '../utils/payrollUtils';
-import { 
+import {
   saveOfflineAttendance, 
   removeOfflineAttendance, 
   syncOfflineAttendanceQueue,
   registerOfflineSyncListeners 
 } from './offlineSyncService';
+import { mergePresensiArrays } from '../utils/presensiSync';
+
+export { mergePresensiArrays };
 
 // Helper Failsafe untuk Penyimpanan Lokal
 const safeStorageGet = (key, fallback) => {
@@ -582,172 +585,75 @@ export const fetchPresensiGuru = async (options = {}) => {
 };
 
 /**
- * Merge dua array presensi: rekonsiliasi cerdas berbasis timestamp.
- * Memastikan edit manual Admin tidak tertimpa oleh data lama di HP guru,
- * dan absensi masuk/pulang/verifikasi GPS & QR tetap terjaga utuh.
+ * Menarik SELURUH data presensi pada periode bulan (YYYY-MM) tertentu dari Supabase
+ * tanpa terpotong limit 1500 baris global, lalu menggabungkan aman ke cache lokal.
  */
-export function mergePresensiArrays(serverArr, localArr) {
-  const cleanServer = Array.isArray(serverArr) ? serverArr.filter(Boolean) : [];
-  const cleanLocal = Array.isArray(localArr) ? localArr.filter(Boolean) : [];
+export const fetchPresensiByPeriod = async (periodKey, existingPresensi = null) => {
+  const normPeriod = String(periodKey || '').trim();
+  const baseList = Array.isArray(existingPresensi)
+    ? existingPresensi
+    : safeStorageGet('payedu_presensi_guru', []);
+  const pendingSingles = dequeueSinglePendingRecords();
+  const safeBase = Array.isArray(baseList) ? baseList : [];
+  const safeLocal = pendingSingles.length > 0
+    ? mergePresensiArrays(safeBase, pendingSingles)
+    : safeBase;
 
-  const normStr = (v) => String(v || '').trim().toLowerCase();
-  const cleanStr = (v) => normStr(v).replace(/[^a-z0-9]/g, '');
-  // 🛡️ Normalisasi Sesi ID: perlakukan null/empty/'default' sebagai 'pagi' agar data lama & baru selaras
-  const normSesi = (s) => {
-    const str = normStr(s);
-    if (!str || str === 'default' || str === 'null' || str === 'undefined') return 'pagi';
-    return str;
-  };
-
-  const getRecordTime = (rec) => {
-    if (!rec) return 0;
-    if (rec.updatedAt) {
-      const t = new Date(rec.updatedAt).getTime();
-      if (!isNaN(t) && t > 0) return t;
-    }
-    if (rec.date) {
-      const d = new Date(rec.date).getTime();
-      if (!isNaN(d) && d > 0) return d;
-    }
-    return 0;
-  };
-
-  const isMatchingRecord = (a, b) => {
-    if (!a || !b) return false;
-    // Tanggal wajib sama
-    if (normStr(a.date) !== normStr(b.date)) return false;
-
-    // Sesi wajib sama (default sesiId adalah 'pagi')
-    const sesiA = normSesi(a.sesiId);
-    const sesiB = normSesi(b.sesiId);
-    if (sesiA !== sesiB) {
-      const namaA = normStr(a.sesiNama);
-      const namaB = normStr(b.sesiNama);
-      if (!namaA || !namaB || namaA !== namaB) return false;
-    }
-
-    // 1. Cocokkan ID (string vs number safe)
-    const idA = a.teacherId != null ? normStr(a.teacherId) : '';
-    const idB = b.teacherId != null ? normStr(b.teacherId) : '';
-    if (idA && idB && idA === idB) return true;
-
-    // 2. Cocokkan Nama Lengkap / Bersih
-    const nameA = cleanStr(a.teacherName);
-    const nameB = cleanStr(b.teacherName);
-    if (nameA && nameB && nameA === nameB) return true;
-
-    // 3. Cocokkan jika salah satu ID cocok dengan nama lengkap atau sebaliknya
-    if (idA && nameB && idA === nameB) return true;
-    if (idB && nameA && idB === nameA) return true;
-
-    return false;
-  };
-
-  const mergeTwo = (existing, r) => {
-    const existingTime = getRecordTime(existing);
-    const newTime = getRecordTime(r);
-    // Data yang memiliki timestamp updatedAt lebih baru menang
-    const isRNewer = newTime >= existingTime;
-
-    const newer = isRNewer ? r : existing;
-    const older = isRNewer ? existing : r;
-
-    // Rekonsiliasi Status
-    const isMeaningfulStatus = (s) => s && !['Alpa', 'Belum Absen'].includes(s);
-
-    // 🛡️ ATURAN ANTI-WIPEOUT 1: Jam Masuk
-    // Jika salah satu rekaman memiliki jamMasuk valid, jamMasuk TIDAK BOLEH HILANG
-    // kecuali rekaman baru memang sengaja berstatus izin/sakit resmi tanpa jam masuk.
-    // Gunakan null-check eksplisit agar jam yang sah tidak terhapus.
-    let finalJamMasuk = (newer.jamMasuk != null && newer.jamMasuk !== '') ? newer.jamMasuk
-                      : (older.jamMasuk != null && older.jamMasuk !== '') ? older.jamMasuk
-                      : null;
-
-    // 🛡️ ATURAN ANTI-WIPEOUT 2: Jam Pulang
-    let finalJamPulang = (newer.jamPulang != null && newer.jamPulang !== '') ? newer.jamPulang
-                       : (older.jamPulang != null && older.jamPulang !== '') ? older.jamPulang
-                       : null;
-
-    // 🛡️ ATURAN ANTI-WIPEOUT 3: Status Kehadiran
-    // Status bermakna (Hadir, Terlambat, Izin, Sakit, Cuti, Dinas Luar) SELALU MENANG atas 'Alpa' atau 'Belum Absen'
-    let finalStatus = newer.status;
-    if (isMeaningfulStatus(older.status) && !isMeaningfulStatus(newer.status)) {
-      finalStatus = older.status;
-    } else if (!isMeaningfulStatus(newer.status) && finalJamMasuk) {
-      // Jika memiliki jam masuk tapi status bertuliskan 'Alpa' atau 'Belum Absen', perbaiki menjadi Hadir / Terlambat
-      finalStatus = ((newer.terlambatMenit ?? 0) > 0 || (older.terlambatMenit ?? 0) > 0) ? 'Terlambat' : 'Hadir';
-    } else if (!finalStatus) {
-      finalStatus = older.status || (finalJamMasuk ? 'Hadir' : 'Alpa');
-    }
-
-    // Jika status pengajuan izin resmi yang sah tanpa jam masuk
-    if (['Sakit', 'Izin', 'Cuti', 'Dinas Luar'].includes(finalStatus) && !newer.jamMasuk && !older.jamMasuk) {
-      finalJamMasuk = null;
-      finalJamPulang = null;
-    }
-
-    // Terlambat Menit
-    let finalTerlambat = newer.terlambatMenit;
-    if (finalTerlambat === undefined || finalTerlambat === null || (finalTerlambat === 0 && (older.terlambatMenit ?? 0) > 0)) {
-      finalTerlambat = older.terlambatMenit ?? newer.terlambatMenit ?? 0;
-    }
-
-    // Keterangan
-    const finalKeterangan = (newer.keterangan !== undefined && newer.keterangan !== '')
-      ? newer.keterangan
-      : (older.keterangan || '');
-
-    return {
-      ...older,
-      ...newer,
-      id: newer.id || older.id,
-      teacherId: newer.teacherId != null ? newer.teacherId : older.teacherId,
-      teacherName: newer.teacherName || older.teacherName,
-      date: newer.date || older.date,
-      sesiId: newer.sesiId || older.sesiId || 'pagi',
-      sesiNama: newer.sesiNama || older.sesiNama,
-      jamMasuk: finalJamMasuk,
-      jamPulang: finalJamPulang,
-      status: finalStatus,
-      terlambatMenit: finalTerlambat,
-      keterangan: finalKeterangan,
-      // Bukti verifikasi GPS dan QR dipertahankan jika record yang baru tidak menyertakannya (misal hasil edit manual Admin)
-      lokasiMasuk: newer.lokasiMasuk || older.lokasiMasuk || null,
-      lokasiPulang: newer.lokasiPulang || older.lokasiPulang || null,
-      qrValidMasuk: newer.qrValidMasuk !== undefined ? newer.qrValidMasuk : (older.qrValidMasuk ?? null),
-      qrValidPulang: newer.qrValidPulang !== undefined ? newer.qrValidPulang : (older.qrValidPulang ?? null),
-      updatedAt: new Date(Math.max(existingTime, newTime, Date.now() - 365 * 86400000)).toISOString(),
-      updatedBy: newer.updatedBy || older.updatedBy || 'Sistem'
-    };
-  };
-
-  // Gunakan bucket Map berdasarkan tanggal & sesi untuk efisiensi O(N)
-  const bucketMap = new Map();
-  const allRecords = [...cleanServer, ...cleanLocal];
-
-  for (const r of allRecords) {
-    if (!r) continue;
-    const bucketKey = `${normStr(r.date)}_${normSesi(r.sesiId)}`;
-    let bucket = bucketMap.get(bucketKey);
-    if (!bucket) {
-      bucket = [];
-      bucketMap.set(bucketKey, bucket);
-    }
-
-    const matchIdx = bucket.findIndex(existing => isMatchingRecord(existing, r));
-    if (matchIdx >= 0) {
-      bucket[matchIdx] = mergeTwo(bucket[matchIdx], r);
-    } else {
-      bucket.push(r);
-    }
+  if (!/^\d{4}-\d{2}$/.test(normPeriod)) {
+    return { status: 'error', source: 'invalid_period', data: safeLocal, fetchedCount: 0 };
   }
 
-  const result = [];
-  for (const b of bucketMap.values()) {
-    result.push(...b);
+  if (!isSupabaseConfigured() || !navigator.onLine) {
+    return { status: 'success', source: 'local', data: safeLocal, fetchedCount: 0 };
   }
-  return result;
-}
+
+  const hasTable = await isPresensiRecordsTableAvailable();
+  if (!hasTable) {
+    return { status: 'success', source: 'local', data: safeLocal, fetchedCount: 0 };
+  }
+
+  try {
+    const [yrStr, moStr] = normPeriod.split('-');
+    const lastDay = new Date(Number(yrStr), Number(moStr), 0).getDate();
+    const startDate = `${normPeriod}-01`;
+    const endDate = `${normPeriod}-${String(lastDay).padStart(2, '0')}`;
+    const PAGE_SIZE = 1000;
+    const allServerRows = [];
+    let from = 0;
+
+    while (true) {
+      const { data: pageRows, error } = await supabase
+        .from('presensi_records')
+        .select('*')
+        .gte('date', startDate)
+        .lte('date', endDate)
+        .order('date', { ascending: false })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (error) {
+        console.warn(`[fetchPresensiByPeriod] Gagal tarik periode ${normPeriod}:`, error);
+        return { status: 'error', source: 'local', data: safeLocal, fetchedCount: 0, error };
+      }
+
+      if (!Array.isArray(pageRows) || pageRows.length === 0) break;
+      allServerRows.push(...pageRows);
+      if (pageRows.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+
+    const mappedPeriod = allServerRows.map(mapDbRowToPresensi);
+    const merged = mergePresensiArrays(mappedPeriod, safeLocal);
+    safeStorageSet('payedu_presensi_guru', merged);
+    return { status: 'success', source: 'cloud_period', data: merged, fetchedCount: mappedPeriod.length };
+  } catch (err) {
+    console.warn(`[fetchPresensiByPeriod] Exception periode ${normPeriod}:`, err);
+    return { status: 'error', source: 'local', data: safeLocal, fetchedCount: 0, error: err };
+  }
+};
+
+/**
+ * Merge dua array presensi kini dipusatkan di ../utils/presensiSync.js dan di-reexport di atas.
+ */
 
 /**
  * Deduplikasi data arsip gaji berdasarkan nama periode atau ID.
