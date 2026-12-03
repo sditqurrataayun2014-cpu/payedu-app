@@ -389,13 +389,13 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
       setEditingAdminEntry(entry);
       const rawMapel = entry.mapel;
       const mapelArr = Array.isArray(rawMapel)
-         ? rawMapel
-         : (typeof rawMapel === 'string' && rawMapel ? rawMapel.split(',').map(s => s.trim()) : ['TAHSIN']);
+         ? rawMapel.filter(Boolean)
+         : (typeof rawMapel === 'string' && rawMapel ? rawMapel.split(',').map(s => s.trim()).filter(Boolean) : []);
 
       const rawKelas = entry.kelas;
       const kelasArr = Array.isArray(rawKelas)
-         ? rawKelas
-         : (typeof rawKelas === 'string' && rawKelas ? rawKelas.split(',').map(s => s.trim()) : ['I A Putra']);
+         ? rawKelas.filter(Boolean)
+         : (typeof rawKelas === 'string' && rawKelas ? rawKelas.split(',').map(s => s.trim()).filter(Boolean) : []);
 
       const rawJamKe = entry.jamKe;
       const jamKeArr = Array.isArray(rawJamKe)
@@ -416,8 +416,8 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
          jamPiketSholat: !isNaN(ps) ? ps : 0,
          jamRapat: Number(entry.jamRapat) || 0,
          jamEskul: Number(entry.jamEskul) || 0,
-         mapel: mapelArr.length > 0 ? mapelArr : ['TAHSIN'],
-         kelas: kelasArr.length > 0 ? kelasArr : ['I A Putra'],
+         mapel: mapelArr,
+         kelas: kelasArr,
          jamKe: jamKeArr,
          catatan: entry.catatan || ''
       });
@@ -448,8 +448,12 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
       const totalKbm = mk + hq;
       const totalPiket = pk + ps;
 
-      const mapelArr = Array.isArray(adminEntryForm.mapel) && adminEntryForm.mapel.length > 0 ? adminEntryForm.mapel : ['TAHSIN'];
-      const kelasArr = Array.isArray(adminEntryForm.kelas) && adminEntryForm.kelas.length > 0 ? adminEntryForm.kelas : ['I A Putra'];
+      const mapelArr = Array.isArray(adminEntryForm.mapel)
+         ? adminEntryForm.mapel.filter(Boolean)
+         : (adminEntryForm.mapel ? [adminEntryForm.mapel] : []);
+      const kelasArr = Array.isArray(adminEntryForm.kelas)
+         ? adminEntryForm.kelas.filter(Boolean)
+         : (adminEntryForm.kelas ? [adminEntryForm.kelas] : []);
       const jamKeArr = Array.isArray(adminEntryForm.jamKe) ? adminEntryForm.jamKe : [];
 
       const entryData = {
@@ -1234,24 +1238,26 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                                  />
                               </div>
                               <div>
-                                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Mata Pelajaran:</label>
+                                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Mata Pelajaran (Opsional):</label>
                                  <select
-                                    value={adminEntryForm.mapel}
+                                    value={Array.isArray(adminEntryForm.mapel) ? (adminEntryForm.mapel[0] || '') : (adminEntryForm.mapel || '')}
                                     onChange={(e) => setAdminEntryForm({ ...adminEntryForm, mapel: e.target.value })}
                                     className="w-full p-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                                  >
+                                    <option value="">— Kosong / Non-Mapel —</option>
                                     {DEFAULT_MAPEL_KBM.map((m) => (
                                        <option key={m} value={m}>{m}</option>
                                     ))}
                                  </select>
                               </div>
                               <div>
-                                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Kelas:</label>
+                                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Kelas (Opsional):</label>
                                  <select
-                                    value={adminEntryForm.kelas}
+                                    value={Array.isArray(adminEntryForm.kelas) ? (adminEntryForm.kelas[0] || '') : (adminEntryForm.kelas || '')}
                                     onChange={(e) => setAdminEntryForm({ ...adminEntryForm, kelas: e.target.value })}
                                     className="w-full p-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                                  >
+                                    <option value="">— Kosong / Tidak Mengajar Kelas —</option>
                                     {DEFAULT_KELAS_KBM.map((k) => (
                                        <option key={k} value={k}>{k}</option>
                                     ))}
@@ -1376,8 +1382,8 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                                     jamPiketSholat: 0,
                                     jamRapat: 0,
                                     jamEskul: 0,
-                                    mapel: DEFAULT_MAPEL_KBM[0] || 'TAHSIN',
-                                    kelas: DEFAULT_KELAS_KBM[0] || 'I A Putra',
+                                    mapel: '',
+                                    kelas: '',
                                     jamKe: [1, 2],
                                     catatan: ''
                                  });
@@ -1406,8 +1412,10 @@ export default function JadwalMengajarView({ teachers, setTeachers, settings, ar
                                  ? ((!isNaN(mk) ? mk : 0) + (!isNaN(hq) ? hq : 0) + (!isNaN(pk) ? pk : 0) + (!isNaN(ps) ? ps : 0) + rp + es)
                                  : ((Number(entri.jamKbm) || 0) + (Number(entri.jamPiket) || 0) + rp + es);
 
-                              const mapelText = Array.isArray(entri.mapel) ? entri.mapel.join(', ') : (entri.mapel || 'Kegiatan Umum');
-                              const kelasText = Array.isArray(entri.kelas) ? entri.kelas.join(', ') : (entri.kelas || '');
+                              const mapelText = Array.isArray(entri.mapel)
+                                ? (entri.mapel.length > 0 ? entri.mapel.join(', ') : 'Kegiatan Umum / Non-Mapel')
+                                : (entri.mapel || 'Kegiatan Umum / Non-Mapel');
+                              const kelasText = Array.isArray(entri.kelas) ? entri.kelas.filter(Boolean).join(', ') : (entri.kelas || '');
                               const jamKeList = Array.isArray(entri.jamKe) ? entri.jamKe : [];
 
                               return (

@@ -175,3 +175,44 @@ export const showAlert = (input, extraOptions = {}) => {
     });
   });
 };
+
+/**
+ * Menampilkan kartu notifikasi sukses absen masuk / pulang yang kaya informasi & elegan.
+ */
+export const showAttendanceSuccess = (payload = {}) => {
+  const mode = payload.mode === 'pulang' ? 'pulang' : 'masuk';
+  const timeLabel = payload.timeLabel || '--:--';
+  const sesiNama = payload.sesiNama || 'Sesi Utama';
+
+  if (typeof _listener !== 'function') {
+    const fallbackMsg = mode === 'pulang'
+      ? `Absen Pulang (${sesiNama}) berhasil dicatat pukul ${timeLabel} WIB.`
+      : `Absen Masuk (${sesiNama}) berhasil dicatat pukul ${timeLabel} WIB.`;
+    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+      window.alert(fallbackMsg);
+    }
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    _listener({
+      id: `dlg_${++_idCounter}`,
+      kind: 'attendance',
+      attendance: {
+        mode,
+        teacherName: payload.teacherName || 'Guru & Pegawai',
+        sesiNama,
+        dateLabel: payload.dateLabel || '',
+        timeLabel,
+        jamMasukLabel: payload.jamMasukLabel || '',
+        status: payload.status || (mode === 'pulang' ? 'Pulang' : 'Hadir'),
+        terlambatMenit: Number(payload.terlambatMenit) || 0,
+        cloudSaved: Boolean(payload.cloudSaved),
+        lokasiNama: payload.lokasiNama || '',
+        jarakMeter: payload.jarakMeter ?? null,
+        qrValid: Boolean(payload.qrValid),
+      },
+      resolve,
+    });
+  });
+};

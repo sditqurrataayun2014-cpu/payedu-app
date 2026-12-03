@@ -1,10 +1,25 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  AlertTriangle, CheckCircle2, HelpCircle, Info,
-  ShieldAlert, Trash2, X, XCircle
+  AlertTriangle, Award, Calendar, CheckCircle2, Clock, Cloud,
+  HelpCircle, Home, Info, MapPin, QrCode, ShieldAlert, Smartphone,
+  Sparkles, Trash2, X, XCircle
 } from 'lucide-react';
 import { registerDialogListener } from '../utils/dialogService';
 import { registerBackModal } from '../services/navigationService';
+
+const formatDurationText = (startHHMM, endHHMM) => {
+  if (!startHHMM || !endHHMM) return '';
+  const [sh, sm] = String(startHHMM).slice(0, 5).split(':').map(Number);
+  const [eh, em] = String(endHHMM).slice(0, 5).split(':').map(Number);
+  if ([sh, sm, eh, em].some(Number.isNaN)) return '';
+  const diff = (eh * 60 + em) - (sh * 60 + sm);
+  if (diff <= 0) return '';
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  if (h === 0) return `${m} menit`;
+  if (m === 0) return `${h} jam`;
+  return `${h} jam ${m} menit`;
+};
 
 const VARIANT_STYLES = {
   danger: {
@@ -105,6 +120,195 @@ export default function GlobalDialogHost({ appName }) {
   }, [current, closeCurrent]);
 
   if (!current) return null;
+
+  if (current.kind === 'attendance' && current.attendance) {
+    const att = current.attendance;
+    const isPulang = att.mode === 'pulang';
+    const isLate = !isPulang && (att.status === 'Terlambat' || att.terlambatMenit > 0);
+    const durasiLabel = isPulang ? formatDurationText(att.jamMasukLabel, att.timeLabel) : '';
+
+    const theme = isPulang
+      ? {
+          gradient: 'from-indigo-600 via-violet-600 to-purple-700',
+          btnBg: 'from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-indigo-600/30',
+          badgeBg: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800',
+          headline: 'Alhamdulillah, Tugas Hari Ini Tuntas!',
+          subTag: 'PRESENSI PULANG TERCATAT',
+          statusText: durasiLabel ? `Durasi Hadir ${durasiLabel}` : 'Selesai Bekerja',
+          quote: 'Terima kasih atas dedikasi dan keikhlasan hari ini. Hati-hati di jalan, semoga lelah menjadi berkah.',
+          cta: 'Alhamdulillah, Selamat Istirahat!',
+          MainIcon: Home,
+        }
+      : isLate
+        ? {
+            gradient: 'from-amber-500 via-orange-500 to-amber-600',
+            btnBg: 'from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 shadow-amber-500/30',
+            badgeBg: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200 border-amber-200 dark:border-amber-800',
+            headline: 'Absen Masuk Berhasil Tercatat',
+            subTag: 'PRESENSI MASUK TERCATAT',
+            statusText: `Terlambat +${att.terlambatMenit} menit`,
+            quote: 'Bismillah, tetap jaga semangat mengajar dan berikan yang terbaik untuk ananda hari ini!',
+            cta: 'Siap, Lanjut Mengajar!',
+            MainIcon: Clock,
+          }
+        : {
+            gradient: 'from-emerald-500 via-teal-500 to-emerald-600',
+            btnBg: 'from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 shadow-emerald-600/30',
+            badgeBg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800',
+            headline: 'Alhamdulillah, Hadir Tepat Waktu!',
+            subTag: 'PRESENSI MASUK TERCATAT',
+            statusText: 'Tepat Waktu • Disiplin Luar Biasa',
+            quote: 'Bismillah, semoga setiap langkah dan ilmu yang diajarkan hari ini penuh keberkahan.',
+            cta: 'Mantap, Semangat Mengajar!',
+            MainIcon: Award,
+          };
+
+    const HeroIcon = theme.MainIcon;
+
+    return (
+      <div
+        className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="attendance-success-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) closeCurrent(true);
+        }}
+      >
+        <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-[2rem] shadow-[0_25px_70px_-15px_rgba(0,0,0,0.55)] border border-slate-200/80 dark:border-slate-700/80 overflow-hidden animate-in zoom-in-95 duration-200">
+          {/* Header Banner Gradien + Dekorasi Glow */}
+          <div className={`relative bg-gradient-to-br ${theme.gradient} px-5 pt-6 pb-7 text-white text-center overflow-hidden`}>
+            <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-white/10 pointer-events-none" />
+            <div className="absolute -bottom-12 -left-8 w-32 h-32 rounded-full bg-white/10 pointer-events-none" />
+
+            <button
+              type="button"
+              onClick={() => closeCurrent(true)}
+              aria-label="Tutup notifikasi presensi"
+              className="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="relative inline-flex items-center justify-center mb-3">
+              <span className="absolute inset-0 rounded-2xl bg-white/30 animate-ping opacity-50" />
+              <div className="relative w-16 h-16 rounded-2xl bg-white/20 backdrop-blur-md border border-white/35 shadow-xl flex items-center justify-center">
+                <HeroIcon size={32} strokeWidth={2.4} className="text-white drop-shadow-sm" />
+              </div>
+              <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-white text-emerald-600 shadow-md flex items-center justify-center">
+                <CheckCircle2 size={16} strokeWidth={2.8} />
+              </span>
+            </div>
+
+            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-xs text-[10px] font-black uppercase tracking-widest mb-1.5">
+              <Sparkles size={11} />
+              <span>{theme.subTag}</span>
+            </div>
+            <h3
+              id="attendance-success-title"
+              className="text-lg sm:text-xl font-black tracking-tight leading-snug drop-shadow-xs"
+            >
+              {theme.headline}
+            </h3>
+            <p className="text-xs sm:text-sm font-bold text-white/90 mt-1 truncate px-4">
+              {att.teacherName}
+            </p>
+          </div>
+
+          {/* Kartu Struk Presensi Digital */}
+          <div className="p-5 sm:p-6 space-y-3.5">
+            <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-slate-300 dark:border-slate-600">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                    {isPulang ? 'Jam Pulang Tercatat' : 'Jam Masuk Tercatat'}
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight font-mono mt-0.5">
+                    {att.timeLabel} <span className="text-xs font-extrabold text-slate-400">WIB</span>
+                  </div>
+                  {isPulang && att.jamMasukLabel && (
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 block">
+                      Masuk pukul {att.jamMasukLabel} WIB
+                    </span>
+                  )}
+                </div>
+                <span className={`px-3 py-1.5 rounded-xl text-[11px] font-black border text-right ${theme.badgeBg}`}>
+                  {theme.statusText}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Clock size={14} className="text-slate-400 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 block leading-none">Sesi</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-200 truncate block mt-0.5">
+                      {att.sesiNama}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Calendar size={14} className="text-slate-400 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 block leading-none">Tanggal</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-200 truncate block mt-0.5">
+                      {att.dateLabel || 'Hari Ini'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {(att.lokasiNama || att.qrValid) && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {att.lokasiNama && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/50 text-[10px] font-bold">
+                      <MapPin size={11} />
+                      <span>
+                        {att.lokasiNama}{att.jarakMeter != null ? ` (±${att.jarakMeter}m)` : ''}
+                      </span>
+                    </span>
+                  )}
+                  {att.qrValid && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/50 text-[10px] font-bold">
+                      <QrCode size={11} />
+                      <span>QR Tervalidasi</span>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl text-[11px] font-bold ${
+                att.cloudSaved
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40'
+                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40'
+              }`}>
+                {att.cloudSaved ? <Cloud size={13} /> : <Smartphone size={13} />}
+                <span>
+                  {att.cloudSaved
+                    ? 'Tersimpan permanen di Cloud Server'
+                    : 'Tersimpan aman di HP (sinkron otomatis ke Cloud)'}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11.5px] sm:text-xs text-center text-slate-500 dark:text-slate-400 italic leading-relaxed px-2">
+              "{theme.quote}"
+            </p>
+
+            <button
+              ref={primaryBtnRef}
+              type="button"
+              onClick={() => closeCurrent(true)}
+              className={`w-full py-3 rounded-2xl font-black text-xs sm:text-sm text-white bg-gradient-to-r ${theme.btnBg} shadow-lg active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2`}
+            >
+              <CheckCircle2 size={16} strokeWidth={2.5} />
+              <span>{theme.cta}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const isConfirm = current.kind === 'confirm';
   const style = VARIANT_STYLES[current.variant] || (isConfirm ? VARIANT_STYLES.primary : VARIANT_STYLES.info);

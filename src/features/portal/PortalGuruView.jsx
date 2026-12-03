@@ -45,7 +45,7 @@ import {
 
 import { verifyTeacherDevice, getOrCreateDeviceId } from '../../services/deviceService';
 import { registerBackModal } from '../../services/navigationService';
-import { showAlert, showConfirm } from '../../utils/dialogService';
+import { showAlert, showConfirm, showAttendanceSuccess } from '../../utils/dialogService';
 
 const PortalCard = ({ icon: Icon, title, colorClass, children }) => {
   const colorMap = {
@@ -403,16 +403,25 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
         console.warn('[PortalGuru] Single push error:', e);
         return { status: 'partial' };
       });
-      const cloudNote = pushRes?.status === 'success'
-        ? '\n(Status: Tersimpan permanen di Cloud)'
-        : '\n(Status: Tersimpan di HP — masuk antrean otomatis ke Cloud)';
+      const dateLabelWib = capture.toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta'
+      });
 
       saveAuditLog?.(myData.name, 'Absen Masuk', myData.name, `Sesi ${currentQuickSesi.nama}, Pukul ${nowHHMMSS.slice(0, 5)} (${status}${terlambatMenit ? `, telat ${terlambatMenit} menit` : ''})`, 'presensi_guru');
-      showAlert(
-        (status === 'Terlambat'
-          ? `Absen Masuk (${currentQuickSesi.nama}) berhasil dicatat pukul ${nowHHMMSS.slice(0, 5)} WIB (Terlambat ${terlambatMenit} menit).`
-          : `Alhamdulillah! Absen Masuk (${currentQuickSesi.nama}) berhasil dicatat pukul ${nowHHMMSS.slice(0, 5)} WIB — Tepat Waktu!`) + cloudNote
-      );
+      showAttendanceSuccess({
+        mode: 'masuk',
+        teacherName: myData.name,
+        sesiNama: currentQuickSesi.nama,
+        dateLabel: dateLabelWib,
+        timeLabel: nowHHMMSS.slice(0, 5),
+        status,
+        terlambatMenit,
+        cloudSaved: pushRes?.status === 'success'
+      });
     } finally {
       quickSubmittingRef.current = false;
       setIsQuickAbsenSubmitting(false);
@@ -479,12 +488,25 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
         console.warn('[PortalGuru] Single push error:', e);
         return { status: 'partial' };
       });
-      const cloudNote = pushRes?.status === 'success'
-        ? '\n(Status: Tersimpan permanen di Cloud)'
-        : '\n(Status: Tersimpan di HP — masuk antrean otomatis ke Cloud)';
+      const dateLabelWib = capture.toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta'
+      });
 
       saveAuditLog?.(myData.name, 'Absen Pulang', myData.name, `Sesi ${currentQuickSesi.nama}, Pukul ${nowHHMMSS.slice(0, 5)}`, 'presensi_guru');
-      showAlert(`Absen Pulang (${currentQuickSesi.nama}) berhasil dicatat pukul ${nowHHMMSS.slice(0, 5)} WIB. Selamat beristirahat!` + cloudNote);
+      showAttendanceSuccess({
+        mode: 'pulang',
+        teacherName: myData.name,
+        sesiNama: currentQuickSesi.nama,
+        dateLabel: dateLabelWib,
+        timeLabel: nowHHMMSS.slice(0, 5),
+        jamMasukLabel: snapshot[idx]?.jamMasuk ? String(snapshot[idx].jamMasuk).slice(0, 5) : '',
+        status: 'Pulang',
+        cloudSaved: pushRes?.status === 'success'
+      });
     } finally {
       quickSubmittingRef.current = false;
       setIsQuickAbsenSubmitting(false);
@@ -513,8 +535,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
     jamPiketSholat: 0,
     jamRapat: 0,
     jamEskul: 0,
-    mapel: ['TAHSIN'],
-    kelas: ['I A Putra'],
+    mapel: [],
+    kelas: [],
     jamKe: [1, 2],
     catatan: ''
   });
@@ -543,13 +565,13 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
     if (entryToEdit) {
       const rawMapel = entryToEdit.mapel;
       const mapelArr = Array.isArray(rawMapel)
-        ? rawMapel
-        : (typeof rawMapel === 'string' && rawMapel ? rawMapel.split(',').map(s => s.trim()) : ['TAHSIN']);
+        ? rawMapel.filter(Boolean)
+        : (typeof rawMapel === 'string' && rawMapel ? rawMapel.split(',').map(s => s.trim()).filter(Boolean) : []);
 
       const rawKelas = entryToEdit.kelas;
       const kelasArr = Array.isArray(rawKelas)
-        ? rawKelas
-        : (typeof rawKelas === 'string' && rawKelas ? rawKelas.split(',').map(s => s.trim()) : ['I A Putra']);
+        ? rawKelas.filter(Boolean)
+        : (typeof rawKelas === 'string' && rawKelas ? rawKelas.split(',').map(s => s.trim()).filter(Boolean) : []);
 
       const rawJamKe = entryToEdit.jamKe;
       const jamKeArr = Array.isArray(rawJamKe)
@@ -572,8 +594,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
         jamPiketSholat: !isNaN(ps) ? ps : 0,
         jamRapat: Number(entryToEdit.jamRapat) || 0,
         jamEskul: Number(entryToEdit.jamEskul) || 0,
-        mapel: mapelArr.length > 0 ? mapelArr : ['TAHSIN'],
-        kelas: kelasArr.length > 0 ? kelasArr : ['I A Putra'],
+        mapel: mapelArr,
+        kelas: kelasArr,
         jamKe: jamKeArr,
         catatan: entryToEdit.catatan || ''
       });
@@ -591,8 +613,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
         jamPiketSholat: 0,
         jamRapat: 0,
         jamEskul: 0,
-        mapel: ['TAHSIN'],
-        kelas: ['I A Putra'],
+        mapel: [],
+        kelas: [],
         jamKe: [1, 2],
         catatan: ''
       });
@@ -608,7 +630,6 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
       const current = Array.isArray(prev.mapel) ? [...prev.mapel] : [];
       const idx = current.indexOf(m);
       if (idx > -1) {
-        if (current.length === 1) return prev; // Minimal 1 dipilih
         return { ...prev, mapel: current.filter(x => x !== m) };
       } else {
         return { ...prev, mapel: [...current, m] };
@@ -621,7 +642,6 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
       const current = Array.isArray(prev.kelas) ? [...prev.kelas] : [];
       const idx = current.indexOf(k);
       if (idx > -1) {
-        if (current.length === 1) return prev; // Minimal 1 dipilih
         return { ...prev, kelas: current.filter(x => x !== k) };
       } else {
         return { ...prev, kelas: [...current, k] };
@@ -666,8 +686,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
     const totalKbm = mk + hq;
     const totalPiket = pk + ps;
 
-    const mapelArr = Array.isArray(jurnalForm.mapel) && jurnalForm.mapel.length > 0 ? jurnalForm.mapel : ['TAHSIN'];
-    const kelasArr = Array.isArray(jurnalForm.kelas) && jurnalForm.kelas.length > 0 ? jurnalForm.kelas : ['I A Putra'];
+    const mapelArr = Array.isArray(jurnalForm.mapel) ? jurnalForm.mapel.filter(Boolean) : [];
+    const kelasArr = Array.isArray(jurnalForm.kelas) ? jurnalForm.kelas.filter(Boolean) : [];
     const jamKeArr = Array.isArray(jurnalForm.jamKe) ? jurnalForm.jamKe : [];
 
     let updatedEntries;
@@ -2153,8 +2173,10 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                           ? ((!isNaN(mk) ? mk : 0) + (!isNaN(hq) ? hq : 0) + (!isNaN(pk) ? pk : 0) + (!isNaN(ps) ? ps : 0) + rp + es)
                           : ((Number(entri.jamKbm) || 0) + (Number(entri.jamPiket) || 0) + rp + es);
 
-                        const mapelText = Array.isArray(entri.mapel) ? entri.mapel.join(', ') : (entri.mapel || 'Kegiatan Umum');
-                        const kelasText = Array.isArray(entri.kelas) ? entri.kelas.join(', ') : (entri.kelas || '');
+                        const mapelText = Array.isArray(entri.mapel)
+                          ? (entri.mapel.length > 0 ? entri.mapel.join(', ') : 'Kegiatan Umum / Non-Mapel')
+                          : (entri.mapel || 'Kegiatan Umum / Non-Mapel');
+                        const kelasText = Array.isArray(entri.kelas) ? entri.kelas.filter(Boolean).join(', ') : (entri.kelas || '');
                         const jamKeList = Array.isArray(entri.jamKe) ? entri.jamKe : [];
 
                         return (
@@ -3926,50 +3948,65 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                 )}
               </div>
 
-              {/* 4. MATA PELAJARAN YANG DIAJAR (CHECKLIST MULTI-SELECT) */}
+              {/* 4. MATA PELAJARAN YANG DIAJAR (OPSIONAL • MULTI-SELECT) */}
               <div className="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-2 gap-2">
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Mata Pelajaran (Bisa Checklist Lebih Dari 1)
+                      Mata Pelajaran (Opsional • Bisa Dikosongkan atau Pilih &gt; 1)
                     </span>
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      {(jurnalForm.mapel || []).length} Mapel Terpilih
+                      {(jurnalForm.mapel || []).length > 0
+                        ? `${(jurnalForm.mapel || []).length} Mapel Terpilih`
+                        : 'Kosong (Tidak memilih mata pelajaran)'}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsMapelExpanded(!isMapelExpanded)}
-                    className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                  >
-                    {isMapelExpanded ? 'Tutup Pilihan ▲' : 'Ubah / Pilih Mapel ▼'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {(jurnalForm.mapel || []).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setJurnalForm(prev => ({ ...prev, mapel: [] }))}
+                        className="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                      >
+                        Kosongkan
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsMapelExpanded(!isMapelExpanded)}
+                      className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      {isMapelExpanded ? 'Tutup Pilihan ▲' : 'Ubah / Pilih Mapel ▼'}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Badges of selected subjects */}
-                <div className="flex flex-wrap gap-1.5 mb-1.5">
-                  {(jurnalForm.mapel || []).map((m) => (
-                    <span
-                      key={m}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 font-bold text-xs border border-indigo-200 dark:border-indigo-800"
-                    >
-                      <span>{m}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleMapel(m)}
-                        className="hover:text-red-500 text-indigo-400 cursor-pointer ml-0.5"
-                        title="Hapus"
+                {(jurnalForm.mapel || []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-1.5">
+                    {(jurnalForm.mapel || []).map((m) => (
+                      <span
+                        key={m}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 font-bold text-xs border border-indigo-200 dark:border-indigo-800"
                       >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
+                        <span>{m}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleMapel(m)}
+                          className="hover:text-red-500 text-indigo-400 cursor-pointer ml-0.5"
+                          title="Hapus"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {/* Expanded Checklist */}
                 {isMapelExpanded && (
                   <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
-                    <span className="text-[10px] text-slate-400 block mb-1.5">*Klik nama mapel untuk mencentang / membatalkan</span>
+                    <span className="text-[10px] text-slate-400 block mb-1.5">*Opsional: klik mapel untuk memilih atau membatalkan (bisa dikosongkan semua)</span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
                       {DEFAULT_MAPEL_KBM.map((m) => {
                         const isChecked = (jurnalForm.mapel || []).includes(m);
@@ -3994,50 +4031,65 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                 )}
               </div>
 
-              {/* 5. KELAS YANG DIAJAR (CHECKLIST MULTI-SELECT) */}
+              {/* 5. KELAS YANG DIAJAR (OPSIONAL • MULTI-SELECT) */}
               <div className="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-200/80 dark:border-slate-700/60">
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-2 gap-2">
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Kelas yang Diajar (Bisa Checklist Lebih Dari 1)
+                      Kelas yang Diajar (Opsional • Bisa Dikosongkan atau Pilih &gt; 1)
                     </span>
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      {(jurnalForm.kelas || []).length} Kelas Terpilih
+                      {(jurnalForm.kelas || []).length > 0
+                        ? `${(jurnalForm.kelas || []).length} Kelas Terpilih`
+                        : 'Kosong (Tidak memilih kelas)'}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsKelasExpanded(!isKelasExpanded)}
-                    className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
-                  >
-                    {isKelasExpanded ? 'Tutup Pilihan ▲' : 'Ubah / Pilih Kelas ▼'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {(jurnalForm.kelas || []).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setJurnalForm(prev => ({ ...prev, kelas: [] }))}
+                        className="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                      >
+                        Kosongkan
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsKelasExpanded(!isKelasExpanded)}
+                      className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
+                    >
+                      {isKelasExpanded ? 'Tutup Pilihan ▲' : 'Ubah / Pilih Kelas ▼'}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Badges of selected classes */}
-                <div className="flex flex-wrap gap-1.5 mb-1.5">
-                  {(jurnalForm.kelas || []).map((k) => (
-                    <span
-                      key={k}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-100/80 dark:bg-teal-900/50 text-teal-800 dark:text-teal-200 font-bold text-xs border border-teal-200 dark:border-teal-800"
-                    >
-                      <span>{k}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleKelas(k)}
-                        className="hover:text-red-500 text-teal-400 cursor-pointer ml-0.5"
-                        title="Hapus"
+                {(jurnalForm.kelas || []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-1.5">
+                    {(jurnalForm.kelas || []).map((k) => (
+                      <span
+                        key={k}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-100/80 dark:bg-teal-900/50 text-teal-800 dark:text-teal-200 font-bold text-xs border border-teal-200 dark:border-teal-800"
                       >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
+                        <span>{k}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleKelas(k)}
+                          className="hover:text-red-500 text-teal-400 cursor-pointer ml-0.5"
+                          title="Hapus"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {/* Expanded Checklist */}
                 {isKelasExpanded && (
                   <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
-                    <span className="text-[10px] text-slate-400 block mb-1.5">*Klik nama kelas untuk mencentang / membatalkan</span>
+                    <span className="text-[10px] text-slate-400 block mb-1.5">*Opsional: klik nama kelas untuk memilih atau membatalkan (bisa dikosongkan semua)</span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-48 overflow-y-auto pr-1">
                       {DEFAULT_KELAS_KBM.map((k) => {
                         const isChecked = (jurnalForm.kelas || []).includes(k);

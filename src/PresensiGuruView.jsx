@@ -9,7 +9,7 @@ import jsQR from 'jsqr';
 import { pushPresensiGuru, fetchPresensiGuru, pushSinglePresensiRecord, deleteSinglePresensiRecord, flushPendingPresensi, dequeueSinglePendingRecords } from './services/dbService';
 import { getOrCreateDeviceId, verifyTeacherDevice } from './services/deviceService';
 import { registerBackModal } from './services/navigationService';
-import { showAlert as openAlertDialog, showConfirm as openConfirmDialog } from './utils/dialogService';
+import { showAlert as openAlertDialog, showConfirm as openConfirmDialog, showAttendanceSuccess } from './utils/dialogService';
 import { safeStorageSet } from './utils/payrollUtils';
 
 // ==========================================
@@ -934,15 +934,20 @@ function TeacherSelfService({
       if (verifikasi.lokasi) patch.lokasiMasuk = verifikasi.lokasi;
       if (verifikasi.qrValid !== undefined) patch.qrValidMasuk = verifikasi.qrValid;
       const pushRes = await upsertRecord(teacher.id, teacher.name, today, s.id, patch);
-      const cloudLabel = pushRes?.status === 'success'
-        ? 'Tersimpan di Cloud'
-        : 'Tersimpan di HP (antrean Cloud)';
-      showToast(
-        status === 'Terlambat'
-          ? `Absen masuk (${s.nama}) tercatat pukul ${formatJam(jamMasukStr)} — Terlambat ${terlambatMenit} menit (${cloudLabel}).`
-          : `Absen masuk (${s.nama}) tercatat pukul ${formatJam(jamMasukStr)} — Tepat waktu! (${cloudLabel})`,
-        status === 'Terlambat' ? 'error' : 'success'
-      );
+      const isCloudSaved = pushRes?.status === 'success';
+      showAttendanceSuccess({
+        mode: 'masuk',
+        teacherName: teacher.name,
+        sesiNama: s.nama,
+        dateLabel: formatTanggalPanjang(capture),
+        timeLabel: formatJam(jamMasukStr),
+        status,
+        terlambatMenit,
+        cloudSaved: isCloudSaved,
+        lokasiNama: verifikasi.lokasi?.nama || '',
+        jarakMeter: verifikasi.lokasi ? (verifikasi.lokasi.jarakMeter ?? verifikasi.lokasi.jarak ?? 0) : null,
+        qrValid: Boolean(verifikasi.qrValid)
+      });
       const jarakMasuk = verifikasi.lokasi ? (verifikasi.lokasi.jarakMeter ?? verifikasi.lokasi.jarak ?? 0) : null;
       const lokasiKet = verifikasi.lokasi ? `, ${verifikasi.lokasi.nama || 'lokasi'} ±${jarakMasuk}m` : '';
       const qrKet = verifikasi.qrValid ? ', QR tervalidasi' : '';
@@ -979,10 +984,20 @@ function TeacherSelfService({
       if (verifikasi.lokasi) patch.lokasiPulang = verifikasi.lokasi;
       if (verifikasi.qrValid !== undefined) patch.qrValidPulang = verifikasi.qrValid;
       const pushRes = await upsertRecord(teacher.id, teacher.name, today, s.id, patch);
-      const cloudLabel = pushRes?.status === 'success'
-        ? 'Tersimpan di Cloud'
-        : 'Tersimpan di HP (antrean Cloud)';
-      showToast(`Absen pulang (${s.nama}) tercatat pukul ${formatJam(jamPulangStr)} (${cloudLabel}). Selamat beristirahat!`, 'success');
+      const isCloudSaved = pushRes?.status === 'success';
+      showAttendanceSuccess({
+        mode: 'pulang',
+        teacherName: teacher.name,
+        sesiNama: s.nama,
+        dateLabel: formatTanggalPanjang(capture),
+        timeLabel: formatJam(jamPulangStr),
+        jamMasukLabel: curRecord?.jamMasuk ? formatJam(curRecord.jamMasuk) : '',
+        status: 'Pulang',
+        cloudSaved: isCloudSaved,
+        lokasiNama: verifikasi.lokasi?.nama || '',
+        jarakMeter: verifikasi.lokasi ? (verifikasi.lokasi.jarakMeter ?? verifikasi.lokasi.jarak ?? 0) : null,
+        qrValid: Boolean(verifikasi.qrValid)
+      });
       const jarakPulang = verifikasi.lokasi ? (verifikasi.lokasi.jarakMeter ?? verifikasi.lokasi.jarak ?? 0) : null;
       const lokasiKet = verifikasi.lokasi ? `, ${verifikasi.lokasi.nama || 'lokasi'} ±${jarakPulang}m` : '';
       const qrKet = verifikasi.qrValid ? ', QR tervalidasi' : '';
