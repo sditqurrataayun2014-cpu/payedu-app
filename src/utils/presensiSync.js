@@ -333,3 +333,131 @@ export function mergePresensiArrays(serverArr, localArr) {
   }
   return result;
 }
+
+const JS_WEEKDAY_KEYS = { 1: 'senin', 2: 'selasa', 3: 'rabu', 4: 'kamis', 5: 'jumat', 6: 'sabtu' };
+
+const defaultGetHariKey = (dateStr) => {
+  const [y, m, d] = String(dateStr || '').split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const noon = new Date(y, m - 1, d, 12, 0, 0);
+  try {
+    const short = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Asia/Jakarta' }).format(noon);
+    const map = { Mon: 'senin', Tue: 'selasa', Wed: 'rabu', Thu: 'kamis', Fri: 'jumat', Sat: 'sabtu' };
+    return map[short] || null;
+  } catch {
+    return JS_WEEKDAY_KEYS[noon.getDay()] || null;
+  }
+};
+
+/**
+ * Bangun daftar riwayat presensi guru dengan menyisipkan tanggal-tanggal jadwal aktif
+ * yang tidak memiliki catatan presensi ("Tidak Absen" / "Belum Absen") agar guru langsung mengetahuinya.
+ */
+export const buildTeacherHistoryTimeline = ({
+  teacher,
+  allTeacherRecords = [],
+  allPresensiRecords = [],
+  sesiId = 'pagi',
+  sesiUtamaId = 'pagi',
+  historyMonthFilter = 'all',
+  availableMonths = [],
+  todayDateStr = '',
+  isScheduledFn = () => true,
+  getHariKeyFn = defaultGetHariKey
+}) => {
+  if (!teacher) return [];
+
+  const targetSesi = sesiId || sesiUtamaId || 'pagi';
+  const targetMonths = (!historyMonthFilter || historyMonthFilter === 'all')
+    ? availableMonths.filter((m) => /^\d{4}-\d{2}$/.test(m))
+    : (/^\d{4}-\d{2}$/.test(historyMonthFilter) ? [historyMonthFilter] : []);
+
+  // Tanggal aktif sekolah pada sesi terpilih (tanggal di mana ada minimal 1 guru tercatat)
+  // Digunakan untuk mengecualikan hari libur nasional/sekolah yang tidak ada aktivitas absen sama sekali.
+  const activeSessionDatesByMonth = new Map();
+  for (const r of (allPresensiRecords || [])) {
+    if (!r || !r.date) continue;
+    const rSesi = r.sesiId || sesiUtamaId || 'pagi';
+    if (rSesi !== targetSesi) continue;
+    const hasActivity = Boolean(
+      r.jamMasuk ||
+      ['Hadir', 'Terlambat', 'Sakit', 'Izin', 'Cuti', 'Dinas Luar', 'Alpa'].includes(r.status)
+    );
+    if (!hasActivity) continue;
+    const mKey = String(r.date).slice(0, 7);
+    let set = activeSessionDatesByMonth.get(mKey);
+    if (!set) {
+      set = new Set();
+      activeSessionDatesByMonth.set(mKey, set);
+    }
+    set.add(r.date);
+  }
+
+  // Indeks record guru per tanggal agar pencarian O(1) dan menjaga seluruh record nyata
+  const recordsByDate = new Map();
+  for (const r of (allTeacherRecords || [])) {
+    if (!r || !r.date) continue;
+    if (historyMonthFilter && historyMonthFilter !== 'all' && !String(r.date).startsWith(historyMonthFilter)) {
+      continue;
+    }
+    const existing = recordsByDate.get(r.date);
+    if (!existing) {
+      recordsByDate.set(r.date, [r]);
+    } else {
+      existing.push(r);
+    }
+  }
+
+  const timeline = [];
+  for (const recs of recordsByDate.values()) {
+    timeline.push(...recs);
+  }
+
+  const effectiveToday = todayDateStr || new Date().toISOString().slice(0, 10);
+
+  for (const mKey of targetMonths) {
+    const [yrStr, moStr] = mKey.split('-');
+    const yr = Number(yrStr);
+    const mo = Number(moStr);
+    if (!yr || !mo) continue;
+
+    const daysInMonth = new Date(yr, mo, 0).getDate();
+    const activeDates = activeSessionDatesByMonth.get(mKey);
+    const hasSchoolDataInMonth = Boolean(activeDates && activeDates.size > 0);
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${mKey}-${String(day).padStart(2, '0')}`;
+      if (dateStr > effectiveToday) continue;
+      if (recordsByDate.has(dateStr)) continue;
+
+      const hariKey = getHariKeyFn(dateStr);
+      if (!hariKey) continue; // Minggu / non-hari kerja
+
+      if (!isScheduledFn(hariKey, targetSesi, teacher.id)) continue;
+
+      // Jika sekolah punya data presensi pada bulan ini, pastikan tanggal lampau memang hari masuk aktif (bukan libur nasional)
+      if (hasSchoolDataInMonth && dateStr < effectiveToday && !activeDates.has(dateStr)) {
+        continue;
+      }
+
+      const isToday = dateStr === effectiveToday;
+      timeline.push({
+        id: `missing_${targetSesi}_${dateStr}`,
+        date: dateStr,
+        teacherId: teacher.id,
+        teacherName: teacher.name,
+        sesiId: targetSesi,
+        jamMasuk: null,
+        jamPulang: null,
+        status: isToday ? 'Belum Absen' : 'Tidak Absen',
+        terlambatMenit: 0,
+        keterangan: isToday
+          ? 'Belum melakukan presensi pada sesi ini'
+          : 'Kosong — tidak ada catatan presensi',
+        isMissing: true
+      });
+    }
+  }
+
+  return timeline.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+};

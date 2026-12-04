@@ -1026,11 +1026,11 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
 
   // Helper cerdas untuk merender teks kebijakan menjadi UI Card elegan (Tanpa mengubah format data Admin)
   const renderElegantInfo = (text) => {
-    if (!text) return <div className="flex flex-col items-center justify-center p-8 text-slate-400"><Info size={40} className="mb-3 opacity-50" /><p className="text-sm italic font-medium">Belum ada informasi sistem penggajian.</p></div>;
+    if (!text) return <div className="flex flex-col items-center justify-center p-6 sm:p-8 text-slate-400"><Info size={32} className="mb-2.5 opacity-50 sm:w-10 sm:h-10" /><p className="text-xs sm:text-sm italic font-medium">Belum ada informasi sistem penggajian.</p></div>;
 
     const lines = text.split('\n');
     return (
-      <div className="space-y-3 mt-1">
+      <div className="space-y-2 sm:space-y-3 mt-1">
         {lines.map((line, idx) => {
           const trimmedLine = line.trim();
           if (trimmedLine.startsWith('•') || trimmedLine.startsWith('-') || trimmedLine.startsWith('*')) {
@@ -1047,12 +1047,12 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
               const title = content.substring(0, colonIndex);
               const desc = content.substring(colonIndex + 1);
               return (
-                <div key={idx} className="flex items-start gap-3.5 p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-purple-600 transition-all group">
-                  <div className="bg-purple-100 dark:bg-purple-900/30 p-2 rounded-xl text-purple-600 dark:text-purple-400 shrink-0 group-hover:scale-110 group-hover:bg-purple-600 group-hover:text-white transition-all duration-300 shadow-inner">
-                    <CheckCircle size={18} strokeWidth={2.5} />
+                <div key={idx} className="flex items-start gap-2.5 sm:gap-3.5 p-3 sm:p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-purple-600 transition-all group">
+                  <div className="bg-purple-100 dark:bg-purple-900/30 p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-purple-600 dark:text-purple-400 shrink-0 group-hover:scale-110 group-hover:bg-purple-600 group-hover:text-white transition-all duration-300 shadow-inner">
+                    <CheckCircle className="w-4 h-4 sm:w-[18px] sm:h-[18px]" strokeWidth={2.5} />
                   </div>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mt-0.5">
-                    <strong className="text-slate-800 dark:text-slate-200 block mb-1 font-extrabold text-[15px]">{title}</strong>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed mt-0.5">
+                    <strong className="text-slate-800 dark:text-slate-200 block mb-0.5 sm:mb-1 font-extrabold text-[12.5px] sm:text-[15px]">{title}</strong>
                     {desc}
                   </p>
                 </div>
@@ -1060,11 +1060,11 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
             }
             // Jika tidak ada titik dua, anggap teks list biasa
             return (
-              <div key={idx} className="flex items-start gap-3.5 p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-purple-600 transition-all group">
-                <div className="bg-purple-100 dark:bg-purple-900/30 p-2 rounded-xl text-purple-600 dark:text-purple-400 shrink-0 group-hover:scale-110 group-hover:bg-purple-600 group-hover:text-white transition-all duration-300 shadow-inner">
-                  <ChevronRight size={18} strokeWidth={2.5} />
+              <div key={idx} className="flex items-start gap-2.5 sm:gap-3.5 p-3 sm:p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-purple-600 transition-all group">
+                <div className="bg-purple-100 dark:bg-purple-900/30 p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-purple-600 dark:text-purple-400 shrink-0 group-hover:scale-110 group-hover:bg-purple-600 group-hover:text-white transition-all duration-300 shadow-inner">
+                  <ChevronRight className="w-4 h-4 sm:w-[18px] sm:h-[18px]" strokeWidth={2.5} />
                 </div>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mt-0.5">{content}</p>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed mt-0.5">{content}</p>
               </div>
             );
           } else if (trimmedLine === '') {
@@ -1072,8 +1072,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
           } else {
             // Paragraf pembuka / penutup (Beri style banner mencolok)
             return (
-              <div key={idx} className="p-4 sm:p-5 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/20 dark:to-indigo-900/20 rounded-xl border-l-4 border-l-purple-500 mb-4 shadow-sm">
-                <p className="text-sm sm:text-base text-purple-900 dark:text-purple-200 leading-relaxed font-medium">
+              <div key={idx} className="p-3 sm:p-4 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/20 dark:to-indigo-900/20 rounded-xl border-l-4 border-l-purple-500 mb-2.5 sm:mb-4 shadow-sm">
+                <p className="text-xs sm:text-sm md:text-[15px] text-purple-900 dark:text-purple-200 leading-relaxed font-medium">
                   {trimmedLine}
                 </p>
               </div>
@@ -1381,17 +1381,17 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
         )}
 
         {activeSection === 'portal_pinjaman' && (
-          <div className="bg-gradient-to-r from-purple-700 via-purple-600 to-indigo-700 rounded-2xl p-4 sm:p-6 md:p-8 text-white shadow-xl relative overflow-hidden flex items-center justify-between shrink-0 animate-in fade-in duration-500 border border-purple-400/30">
+          <div className="bg-gradient-to-r from-purple-700 via-purple-600 to-indigo-700 rounded-2xl p-3.5 sm:p-6 md:p-7 text-white shadow-xl relative overflow-hidden flex items-center justify-between shrink-0 animate-in fade-in duration-500 border border-purple-400/30">
             {NotificationBell}
-            <div className="relative z-10 pr-2">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-[10px] sm:text-xs font-bold uppercase tracking-wider mb-2 border border-white/20 shadow-xs">
-                <CreditCard size={11} className="text-purple-100" />
+            <div className="relative z-10 pr-8 sm:pr-2">
+              <div className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 rounded-full bg-white/20 backdrop-blur-md text-[9px] sm:text-xs font-bold uppercase tracking-wider mb-1.5 border border-white/20 shadow-xs">
+                <CreditCard size={10} className="text-purple-100" />
                 <span>Buku Pinjaman &amp; Kasbon</span>
               </div>
-              <h1 className="text-lg sm:text-2xl md:text-3xl font-black mb-1 sm:mb-2 flex items-center gap-2 sm:gap-3"><CreditCard className="text-purple-200 shrink-0" size={24} /> Dashboard Pemantauan Pinjaman</h1>
-              <p className="text-purple-100 text-xs sm:text-sm md:text-base max-w-xl line-clamp-2 sm:line-clamp-none">Pantau transparansi sisa saldo pinjaman, kasbon, atau cicilan koperasi Anda secara detail dan real-time.</p>
+              <h1 className="text-[15px] sm:text-xl md:text-2xl font-black mb-0.5 sm:mb-1.5 flex items-center gap-1.5 sm:gap-2.5 leading-snug"><CreditCard className="text-purple-200 shrink-0 w-4 h-4 sm:w-6 sm:h-6" /> Dashboard Pemantauan Pinjaman</h1>
+              <p className="text-purple-100 text-[11px] sm:text-xs md:text-sm max-w-xl line-clamp-2 sm:line-clamp-none">Pantau transparansi sisa saldo pinjaman, kasbon, atau cicilan koperasi Anda secara detail dan real-time.</p>
             </div>
-            <CreditCard size={90} className="absolute -right-4 -bottom-4 text-white/10 transform -rotate-12 pointer-events-none" />
+            <CreditCard size={80} className="absolute -right-4 -bottom-4 text-white/10 transform -rotate-12 pointer-events-none" />
           </div>
         )}
 
@@ -1416,13 +1416,13 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
         )}
 
         {activeSection === 'portal_info' && (
-          <div className="bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl p-4 sm:p-6 md:p-8 text-white shadow-xl relative overflow-hidden flex items-center justify-between shrink-0 animate-in fade-in duration-500">
+          <div className="bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl p-3.5 sm:p-6 md:p-7 text-white shadow-xl relative overflow-hidden flex items-center justify-between shrink-0 animate-in fade-in duration-500">
             {NotificationBell}
-            <div className="relative z-10 pr-2">
-              <h1 className="text-lg sm:text-2xl md:text-3xl font-black mb-1 sm:mb-2 flex items-center gap-2 sm:gap-3"><Info className="text-purple-100 shrink-0" size={24} /> Informasi Sistem Penggajian</h1>
-              <p className="text-purple-50 text-xs sm:text-sm md:text-base max-w-xl line-clamp-2 sm:line-clamp-none">Pelajari pedoman, aturan kedisiplinan, dan rincian kebijakan komponen perhitungan sistem penggajian.</p>
+            <div className="relative z-10 pr-8 sm:pr-2">
+              <h1 className="text-[15px] sm:text-xl md:text-2xl font-black mb-0.5 sm:mb-1.5 flex items-center gap-1.5 sm:gap-2.5 leading-snug"><Info className="text-purple-100 shrink-0 w-4 h-4 sm:w-6 sm:h-6" /> Informasi Sistem Penggajian</h1>
+              <p className="text-purple-50 text-[11px] sm:text-xs md:text-sm max-w-xl line-clamp-2 sm:line-clamp-none">Pelajari pedoman, aturan kedisiplinan, dan rincian kebijakan komponen perhitungan sistem penggajian.</p>
             </div>
-            <Info size={90} className="absolute -right-4 -bottom-4 text-white/10 transform rotate-12 pointer-events-none" />
+            <Info size={80} className="absolute -right-4 -bottom-4 text-white/10 transform rotate-12 pointer-events-none" />
           </div>
         )}
 
@@ -3150,60 +3150,60 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
 
           {/* 4. Dashboard Pemantauan Pinjaman / Buku Kasbon */}
           {activeSection === 'portal_pinjaman' && (
-            <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="space-y-3 sm:space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
               {loanItems.length === 0 ? (
-                <div className="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 p-8 sm:p-12 text-center">
-                  <div className="w-16 h-16 bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-purple-200 dark:border-purple-800/60 shadow-xs">
-                    <CheckCircle size={32} />
+                <div className="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 sm:p-10 text-center">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4 border border-purple-200 dark:border-purple-800/60 shadow-xs">
+                    <CheckCircle className="w-6 h-6 sm:w-8 sm:h-8" />
                   </div>
-                  <h4 className="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 mb-2">Alhamdulillah, Tidak Ada Pinjaman Aktif</h4>
-                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                  <h4 className="text-sm sm:text-lg font-black text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2">Alhamdulillah, Tidak Ada Pinjaman Aktif</h4>
+                  <p className="text-[11px] sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
                     Saat ini Anda tidak memiliki tanggungan kasbon, cicilan koperasi, atau kewajiban pinjaman lain yang terdaftar pada sistem pemotongan otomatis.
                   </p>
                 </div>
               ) : (
                 <>
                   {/* HERO KARTU BUKU PINJAMAN PEGAWAI - EDISI UNGU MUDA & LAVENDER SILK (ELEGANT & DISTINGUISHED) */}
-                  <div className="bg-gradient-to-br from-purple-800 via-indigo-900 to-slate-900 text-white rounded-3xl p-5 sm:p-7 shadow-xl hover:shadow-2xl transition-all relative overflow-hidden border border-purple-400/30">
+                  <div className="bg-gradient-to-br from-purple-800 via-indigo-900 to-slate-900 text-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl hover:shadow-2xl transition-all relative overflow-hidden border border-purple-400/30">
                     <div className="absolute right-4 bottom-4 text-white/5 pointer-events-none select-none">
-                      <CreditCard size={150} strokeWidth={1} />
+                      <CreditCard size={140} strokeWidth={1} />
                     </div>
 
                     <div className="relative z-10 flex flex-col items-center text-center">
-                      <div className="flex flex-wrap items-center justify-center gap-2 mb-2">
-                        <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider bg-white/15 backdrop-blur-md px-3 py-1 rounded-full border border-white/25 shadow-xs flex items-center gap-1.5 text-purple-100">
-                          <CreditCard size={13} className="text-purple-200" />
+                      <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
+                        <span className="text-[9px] sm:text-xs font-bold uppercase tracking-wider bg-white/15 backdrop-blur-md px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full border border-white/25 shadow-xs flex items-center gap-1 text-purple-100">
+                          <CreditCard size={11} className="text-purple-200" />
                           <span>Buku Kasbon &amp; Pinjaman</span>
                         </span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-400/25 text-amber-200 px-3 py-1 rounded-full border border-amber-300/30 flex items-center gap-1.5 shadow-xs">
-                          <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-amber-400/25 text-amber-200 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full border border-amber-300/30 flex items-center gap-1.5 shadow-xs">
+                          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-400 animate-pulse"></span>
                           <span>{loanItems.length} Tagihan Aktif</span>
                         </span>
                       </div>
 
-                      <p className="text-xs font-bold text-purple-200 uppercase tracking-wider mt-1">
+                      <p className="text-[10px] sm:text-xs font-bold text-purple-200 uppercase tracking-wider mt-0.5">
                         Total Sisa Saldo Pinjaman Anda
                       </p>
 
-                      <div className="text-3xl sm:text-4xl md:text-5xl font-black font-mono tracking-tight text-white my-2.5 select-none drop-shadow-md">
+                      <div className="text-2xl sm:text-3xl md:text-4xl font-black font-mono tracking-tight text-white my-1.5 sm:my-2.5 select-none drop-shadow-md">
                         {formatRp(totalSisaHutang)}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 w-full max-w-md mt-1">
-                        <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 border border-rose-300/30 text-left shadow-xs">
-                          <span className="block text-[10px] sm:text-xs text-rose-200 font-bold mb-0.5">Potongan Gaji Bulan Ini</span>
-                          <span className="font-mono text-xs sm:text-sm font-black text-rose-200">-{formatRp(totalCicilanBulanan)}</span>
+                      <div className="grid grid-cols-2 gap-2 sm:gap-4 w-full max-w-md mt-1">
+                        <div className="bg-white/10 backdrop-blur-md rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 border border-rose-300/30 text-left shadow-xs">
+                          <span className="block text-[9.5px] sm:text-xs text-rose-200 font-bold mb-0.5">Potongan Gaji Bulan Ini</span>
+                          <span className="font-mono text-[11px] sm:text-sm font-black text-rose-200">-{formatRp(totalCicilanBulanan)}</span>
                         </div>
-                        <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 border border-purple-300/30 text-left shadow-xs">
-                          <span className="block text-[10px] sm:text-xs text-purple-200 font-bold mb-0.5">Metode Pelunasan</span>
-                          <span className="text-xs sm:text-sm font-black text-emerald-300">Potong Slip Gaji</span>
+                        <div className="bg-white/10 backdrop-blur-md rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 border border-purple-300/30 text-left shadow-xs">
+                          <span className="block text-[9.5px] sm:text-xs text-purple-200 font-bold mb-0.5">Metode Pelunasan</span>
+                          <span className="text-[11px] sm:text-sm font-black text-emerald-300">Potong Slip Gaji</span>
                         </div>
                       </div>
                     </div>
                   </div>
 
                   {/* DAFTAR RINCIAN PINJAMAN */}
-                  <div className="space-y-4">
+                  <div className="space-y-3 sm:space-y-4">
                     {loanItems.map((loan, idx) => {
                       const cicilanBulanan = loan.nominal;
                       const totalPinjamanAwal = loan.totalPinjaman !== undefined ? loan.totalPinjaman : (loan.nominal * 10);
@@ -3213,46 +3213,46 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
 
                       return (
                         <div key={idx} className="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden animate-in fade-in zoom-in-95">
-                          <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/80 flex justify-between items-center bg-slate-50/70 dark:bg-slate-900/30">
-                            <h3 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-white flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-lg bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                                <CreditCard size={15} />
+                          <div className="p-3 sm:p-5 border-b border-slate-100 dark:border-slate-700/80 flex justify-between items-center bg-slate-50/70 dark:bg-slate-900/30 gap-2">
+                            <h3 className="font-bold text-xs sm:text-sm text-slate-800 dark:text-white flex items-center gap-2 min-w-0">
+                              <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                                <CreditCard className="w-3.5 h-3.5 sm:w-[15px] sm:h-[15px]" />
                               </div>
-                              <span>{loan.ket}</span>
+                              <span className="truncate">{loan.ket}</span>
                             </h3>
-                            <span className="text-[10px] sm:text-xs font-black px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800/50">
+                            <span className="text-[9.5px] sm:text-xs font-black px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800/50 shrink-0">
                               Status: Aktif
                             </span>
                           </div>
 
-                          <div className="p-4 sm:p-6 space-y-4">
+                          <div className="p-3.5 sm:p-6 space-y-3 sm:space-y-4">
                             {/* 4 Kotak Metrik yang Nyaman di HP */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-                              <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60 text-left">
-                                <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-0.5">Plafon Pinjaman</p>
-                                <p className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-200 font-mono">{formatRp(totalPinjamanAwal)}</p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+                              <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 sm:p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60 text-left">
+                                <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-0.5">Plafon Pinjaman</p>
+                                <p className="text-[11px] sm:text-sm font-black text-slate-800 dark:text-slate-200 font-mono">{formatRp(totalPinjamanAwal)}</p>
                               </div>
-                              <div className="bg-emerald-50 dark:bg-emerald-950/20 p-3 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40 text-left">
-                                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wider font-bold mb-0.5">Telah Dicicil</p>
-                                <p className="text-xs sm:text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono">{formatRp(totalTerbayar)}</p>
+                              <div className="bg-emerald-50 dark:bg-emerald-950/20 p-2.5 sm:p-3 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40 text-left">
+                                <p className="text-[9px] sm:text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wider font-bold mb-0.5">Telah Dicicil</p>
+                                <p className="text-[11px] sm:text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono">{formatRp(totalTerbayar)}</p>
                               </div>
-                              <div className="bg-rose-50 dark:bg-rose-950/20 p-3 rounded-xl border border-rose-200/60 dark:border-rose-800/40 text-left">
-                                <p className="text-[10px] text-rose-600 dark:text-rose-400 uppercase tracking-wider font-bold mb-0.5">Potongan / Bulan</p>
-                                <p className="text-xs sm:text-sm font-black text-rose-700 dark:text-rose-300 font-mono">{formatRp(cicilanBulanan)}</p>
+                              <div className="bg-rose-50 dark:bg-rose-950/20 p-2.5 sm:p-3 rounded-xl border border-rose-200/60 dark:border-rose-800/40 text-left">
+                                <p className="text-[9px] sm:text-[10px] text-rose-600 dark:text-rose-400 uppercase tracking-wider font-bold mb-0.5">Potongan / Bulan</p>
+                                <p className="text-[11px] sm:text-sm font-black text-rose-700 dark:text-rose-300 font-mono">{formatRp(cicilanBulanan)}</p>
                               </div>
-                              <div className="bg-purple-50 dark:bg-purple-950/30 p-3 rounded-xl border border-purple-200/80 dark:border-purple-700/60 text-left shadow-xs">
-                                <p className="text-[10px] text-purple-600 dark:text-purple-400 uppercase tracking-wider font-bold mb-0.5">Sisa Hutang</p>
-                                <p className="text-xs sm:text-sm font-black text-purple-700 dark:text-purple-300 font-mono">{formatRp(sisaSaldo)}</p>
+                              <div className="bg-purple-50 dark:bg-purple-950/30 p-2.5 sm:p-3 rounded-xl border border-purple-200/80 dark:border-purple-700/60 text-left shadow-xs">
+                                <p className="text-[9px] sm:text-[10px] text-purple-600 dark:text-purple-400 uppercase tracking-wider font-bold mb-0.5">Sisa Hutang</p>
+                                <p className="text-[11px] sm:text-sm font-black text-purple-700 dark:text-purple-300 font-mono">{formatRp(sisaSaldo)}</p>
                               </div>
                             </div>
 
                             {/* Progres Pelunasan */}
-                            <div className="bg-slate-50/70 dark:bg-slate-900/30 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-700/50">
+                            <div className="bg-slate-50/70 dark:bg-slate-900/30 p-3 sm:p-3.5 rounded-2xl border border-slate-100 dark:border-slate-700/50">
                               <div className="flex justify-between items-center mb-1.5">
-                                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">Progres Pelunasan</span>
-                                <span className="text-xs font-black font-mono text-purple-600 dark:text-purple-400">{persentase}%</span>
+                                <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-400">Progres Pelunasan</span>
+                                <span className="text-[11px] sm:text-xs font-black font-mono text-purple-600 dark:text-purple-400">{persentase}%</span>
                               </div>
-                              <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2.5 overflow-hidden">
+                              <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 sm:h-2.5 overflow-hidden">
                                 <div className="bg-gradient-to-r from-purple-500 via-indigo-500 to-purple-600 h-full rounded-full transition-all duration-1000" style={{ width: `${Math.min(100, Math.max(0, persentase))}%` }}>
                                 </div>
                               </div>
@@ -3260,23 +3260,23 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
 
                             {/* Riwayat Pemotongan: Mobile-Friendly Cards + Desktop Table */}
                             <div>
-                              <h4 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+                              <h4 className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 sm:mb-2">
                                 Simulasi Pemotongan Terbaru
                               </h4>
 
                               {/* Tampilan Ponsel (Card Feed - No Scroll Horisontal) */}
-                              <div className="sm:hidden space-y-2">
-                                <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between text-xs">
+                              <div className="sm:hidden space-y-1.5">
+                                <div className="p-2.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between text-[11px]">
                                   <div>
                                     <p className="font-bold text-slate-800 dark:text-slate-200">{bulan} (Bulan Ini)</p>
-                                    <p className="text-[10px] text-slate-400">Potongan otomatis slip gaji</p>
+                                    <p className="text-[9.5px] text-slate-400">Potongan otomatis slip gaji</p>
                                   </div>
                                   <span className="font-mono font-black text-rose-500">-{formatRp(cicilanBulanan)}</span>
                                 </div>
-                                <div className="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between text-xs">
+                                <div className="p-2.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between text-[11px]">
                                   <div>
                                     <p className="font-bold text-slate-800 dark:text-slate-200">Bulan Sebelumnya</p>
-                                    <p className="text-[10px] text-slate-400">Potongan otomatis slip gaji</p>
+                                    <p className="text-[9.5px] text-slate-400">Potongan otomatis slip gaji</p>
                                   </div>
                                   <span className="font-mono font-black text-rose-500">-{formatRp(cicilanBulanan)}</span>
                                 </div>
@@ -3313,8 +3313,8 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
                       );
                     })}
 
-                    <div className="p-3.5 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2 leading-relaxed">
-                      <Info size={15} className="shrink-0 text-purple-500 mt-0.5" />
+                    <div className="p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-200 dark:border-slate-700 text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2 leading-relaxed">
+                      <Info size={14} className="shrink-0 text-purple-500 mt-0.5" />
                       <span>Catatan: Rincian ini adalah proyeksi berdasarkan data bendahara. Sisa hutang berkurang setiap kali slip gaji bulanan disahkan. Apabila melakukan pelunasan tunai di luar slip gaji, harap konfirmasi ke Bendahara Sekolah.</span>
                     </div>
                   </div>
@@ -3469,7 +3469,7 @@ export default function PortalGuruView({ user, teachers, setTeachers, settings, 
 
           {/* 6. Informasi Sistem */}
           {activeSection === 'portal_info' && (
-            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 md:p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-3.5 sm:p-5 md:p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <div className="bg-slate-50/50 dark:bg-slate-900/20 rounded-2xl border border-slate-100 dark:border-slate-700/50 p-2 sm:p-4">
                 {renderElegantInfo(settings?.payrollInfoText)}
               </div>

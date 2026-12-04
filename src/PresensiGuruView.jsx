@@ -11,6 +11,7 @@ import { getOrCreateDeviceId, verifyTeacherDevice } from './services/deviceServi
 import { registerBackModal } from './services/navigationService';
 import { showAlert as openAlertDialog, showConfirm as openConfirmDialog, showAttendanceSuccess } from './utils/dialogService';
 import { safeStorageSet } from './utils/payrollUtils';
+import { buildTeacherHistoryTimeline } from './utils/presensiSync';
 
 // ==========================================
 // KONSTANTA & HELPER LOKAL
@@ -1115,15 +1116,37 @@ function TeacherSelfService({
     }
   }, [today]);
 
-  // Riwayat terfilter berdasarkan bulan yang dipilih guru (default: bulan ini)
+  // Riwayat terfilter berdasarkan bulan yang dipilih guru (default: bulan ini),
+  // termasuk tanggal jadwal aktif yang kosong / belum absen agar guru langsung tahu bila terlewat
   const myHistory = useMemo(() => {
-    return allTeacherRecords
-      .filter(r => {
-        if (!historyMonthFilter || historyMonthFilter === 'all') return true;
-        return r.date?.startsWith(historyMonthFilter);
-      })
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  }, [allTeacherRecords, historyMonthFilter]);
+    return buildTeacherHistoryTimeline({
+      teacher,
+      allTeacherRecords,
+      allPresensiRecords: presensiGuru,
+      sesiId: activeSesiIdForHooks,
+      sesiUtamaId,
+      historyMonthFilter,
+      availableMonths: availableHistoryMonths,
+      todayDateStr: today,
+      isScheduledFn: (hariKey, sId, tId) => isGuruTerjadwal(settings, hariKey, sId, tId)
+    });
+  }, [
+    teacher,
+    allTeacherRecords,
+    presensiGuru,
+    activeSesiIdForHooks,
+    sesiUtamaId,
+    historyMonthFilter,
+    availableHistoryMonths,
+    today,
+    settings
+  ]);
+
+  const missingHistoryCount = useMemo(
+    () => myHistory.filter(r => r.isMissing).length,
+    [myHistory]
+  );
+  const recordedHistoryCount = myHistory.length - missingHistoryCount;
 
   if (!teacher) {
     return (
@@ -1450,9 +1473,16 @@ function TeacherSelfService({
               </div>
             </div>
 
-            <span className="text-[10px] sm:text-xs font-black uppercase px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/40 shrink-0">
-              {myHistory.length} Catatan
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] sm:text-xs font-black uppercase px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/40 shrink-0">
+                {recordedHistoryCount} Tercatat
+              </span>
+              {missingHistoryCount > 0 && (
+                <span className="text-[10px] sm:text-xs font-black uppercase px-2.5 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-900/25 text-orange-700 dark:text-orange-300 border border-dashed border-orange-300 dark:border-orange-700 shrink-0">
+                  {missingHistoryCount} Kosong
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1464,17 +1494,29 @@ function TeacherSelfService({
           <>
             {/* Tampilan Ponsel (Card Feed - Rapi, Nyaman & Tidak Perlu Scroll Horizontal) */}
             <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-700/60 p-2 sm:p-3">
-              {myHistory.map(r => (
-                <div key={r.id} className="p-3 hover:bg-slate-50/60 dark:hover:bg-slate-700/30 rounded-2xl transition-colors space-y-2">
+              {myHistory.map(r => {
+                const isMissingPast = r.isMissing && r.status === 'Tidak Absen';
+                const badgeClass = isMissingPast
+                  ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300 border border-dashed border-orange-300 dark:border-orange-700'
+                  : (STATUS_BADGE[r.status] || STATUS_BADGE['Belum Absen']);
+                return (
+                <div
+                  key={r.id}
+                  className={`p-3 rounded-2xl transition-colors space-y-2 ${
+                    r.isMissing
+                      ? 'bg-orange-50/40 dark:bg-orange-950/15 my-1 border border-dashed border-orange-200/80 dark:border-orange-800/40'
+                      : 'hover:bg-slate-50/60 dark:hover:bg-slate-700/30'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <Calendar size={13} className="text-teal-600 dark:text-teal-400 shrink-0" />
+                      <Calendar size={13} className={r.isMissing ? 'text-orange-500 shrink-0' : 'text-teal-600 dark:text-teal-400 shrink-0'} />
                       <span className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
-                        {new Date(r.date + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                        {new Date(r.date + 'T12:00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
                     </div>
-                    <Badge colorClass={STATUS_BADGE[r.status] || STATUS_BADGE['Belum Absen']}>
-                      {r.status}{r.status === 'Terlambat' ? ` ${r.terlambatMenit}m` : ''}
+                    <Badge colorClass={badgeClass}>
+                      {r.isMissing ? (isMissingPast ? 'Kosong / Tidak Absen' : 'Belum Absen') : `${r.status}${r.status === 'Terlambat' ? ` ${r.terlambatMenit}m` : ''}`}
                     </Badge>
                   </div>
 
@@ -1482,22 +1524,23 @@ function TeacherSelfService({
                     <div className="flex items-center gap-1.5">
                       <LogIn size={13} className="text-emerald-500 shrink-0" />
                       <span className="text-slate-400 text-[10px]">Masuk:</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200">{formatJam(r.jamMasuk)}</span>
+                      <span className={`font-bold ${r.jamMasuk ? 'text-slate-800 dark:text-slate-200' : 'text-slate-400'}`}>{formatJam(r.jamMasuk)}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <LogOut size={13} className="text-indigo-500 shrink-0" />
                       <span className="text-slate-400 text-[10px]">Pulang:</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200">{formatJam(r.jamPulang)}</span>
+                      <span className={`font-bold ${r.jamPulang ? 'text-slate-800 dark:text-slate-200' : 'text-slate-400'}`}>{formatJam(r.jamPulang)}</span>
                     </div>
                   </div>
 
                   {r.keterangan && (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 italic pl-1 flex items-center gap-1">
-                      <span>💬</span> <span>{r.keterangan}</span>
+                    <p className={`text-[11px] italic pl-1 flex items-center gap-1 ${r.isMissing ? 'text-orange-600 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                      <span>{r.isMissing ? '⚠️' : '💬'}</span> <span>{r.keterangan}</span>
                     </p>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Tampilan Desktop / Tablet (Full Table) */}
@@ -1514,20 +1557,26 @@ function TeacherSelfService({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50 dark:divide-slate-800/40">
-                  {myHistory.map((r, idx) => (
-                    <tr key={r.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                  {myHistory.map((r, idx) => {
+                    const isMissingPast = r.isMissing && r.status === 'Tidak Absen';
+                    const badgeClass = isMissingPast
+                      ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300 border border-dashed border-orange-300 dark:border-orange-700'
+                      : (STATUS_BADGE[r.status] || STATUS_BADGE['Belum Absen']);
+                    return (
+                    <tr key={r.id} className={r.isMissing ? 'bg-orange-50/35 dark:bg-orange-950/15 hover:bg-orange-50/60 dark:hover:bg-orange-950/25' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'}>
                       <td className="p-3 text-center font-bold text-slate-400 dark:text-slate-500 text-xs w-12">{idx + 1}</td>
-                      <td className="p-3 pl-4 font-bold text-slate-700 dark:text-white">{new Date(r.date + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
-                      <td className="p-3 text-center font-mono">{formatJam(r.jamMasuk)}</td>
-                      <td className="p-3 text-center font-mono">{formatJam(r.jamPulang)}</td>
+                      <td className="p-3 pl-4 font-bold text-slate-700 dark:text-white">{new Date(r.date + 'T12:00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                      <td className={`p-3 text-center font-mono ${!r.jamMasuk ? 'text-slate-400' : ''}`}>{formatJam(r.jamMasuk)}</td>
+                      <td className={`p-3 text-center font-mono ${!r.jamPulang ? 'text-slate-400' : ''}`}>{formatJam(r.jamPulang)}</td>
                       <td className="p-3 text-center">
-                        <Badge colorClass={STATUS_BADGE[r.status] || STATUS_BADGE['Belum Absen']}>
-                          {r.status}{r.status === 'Terlambat' ? ` ${r.terlambatMenit}m` : ''}
+                        <Badge colorClass={badgeClass}>
+                          {r.isMissing ? (isMissingPast ? 'Kosong / Tidak Absen' : 'Belum Absen') : `${r.status}${r.status === 'Terlambat' ? ` ${r.terlambatMenit}m` : ''}`}
                         </Badge>
                       </td>
-                      <td className="p-3 pr-6 text-slate-500 text-xs italic">{r.keterangan || '-'}</td>
+                      <td className={`p-3 pr-6 text-xs italic ${r.isMissing ? 'text-orange-600 dark:text-orange-400 font-medium' : 'text-slate-500'}`}>{r.keterangan || '-'}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
